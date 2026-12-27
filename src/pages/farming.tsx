@@ -277,6 +277,7 @@ function Farming() {
         title="Farming"
         actions={
           <Segments
+            variant="period"
             label="Time period"
             value={span}
             onChange={setDays}

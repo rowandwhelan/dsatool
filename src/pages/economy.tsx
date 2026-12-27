@@ -56,11 +56,15 @@ function Economy() {
 
   return (
     <>
-      <Head title="Economy" actions={<Segments label="Time" value={range} onChange={setRange} options={RANGES} />} />
+      <Head
+        title="Economy"
+        actions={<Segments variant="period" label="Time" value={range} onChange={setRange} options={RANGES} />}
+      />
       <div class="stack">
         <section class="panel">
           <div class="bar spread">
             <Segments
+              variant="tabs"
               label="Amount"
               value={kind}
               onChange={setKind}

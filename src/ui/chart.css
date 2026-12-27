@@ -1,6 +1,5 @@
 .plot {
   min-width: 0;
-  animation: appear 0.18s;
 }
 .chart {
   touch-action: pan-y;
@@ -8,15 +7,13 @@
 }
 .chart .u-over {
   cursor: crosshair;
+  touch-action: pan-y;
 }
 .chart .u-cursor-x {
   border-color: #a9beb3;
 }
 .chart .u-wrap {
   overflow: hidden;
-}
-.chart .u-over {
-  touch-action: pan-y;
 }
 .trace span:not([aria-hidden]) {
   min-width: 0;
@@ -25,7 +22,17 @@
   min-width: 12ch;
 }
 .chart canvas {
-  animation: appear 0.2s ease-out;
+  animation: plot-in 0.22s ease-out;
+}
+@keyframes plot-in {
+  from {
+    opacity: 0.35;
+    clip-path: inset(0 16% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0);
+  }
 }
 .readout,
 .trace {
@@ -43,12 +50,13 @@
   min-height: 26px;
 }
 .trace {
+  animation: appear 0.16s ease-out;
   overflow-wrap: anywhere;
 }
 .trace b {
   color: var(--text);
   white-space: nowrap;
-  min-width: 6.5ch;
+  min-width: 9ch;
   text-align: right;
 }
 .trace button {

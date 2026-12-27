@@ -28,7 +28,9 @@ try {
     const clipped = await page.evaluate(() =>
       [
         document.documentElement,
-        ...document.querySelectorAll(".scroll,.panel,.chart,.segments,.summary,.head,.readout,.farm-chart,.drop-results,td"),
+        ...document.querySelectorAll(
+          ".scroll,.panel,.chart,.segments,.summary,.head,.readout,.farm-chart,.drop-results,.nav-inner,.board,.board a,.ship-count,td,th",
+        ),
       ]
         .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
         .map((e) => [e.className || e.tagName, e.scrollWidth - e.clientWidth]),
@@ -55,13 +57,76 @@ try {
       await visit(path);
       assert.equal(await el("main [role=alert]").count(), 0, path);
       await layout();
+      if (path === "/") {
+        for (const board of ["Ammo use", "Most collected"]) {
+          await select(board);
+          await ready();
+          await layout();
+        }
+      }
       if (path === "weapons/") {
+        const lines = await el("th[aria-sort] button").evaluate((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button.firstChild);
+          return range.getClientRects().length;
+        });
+        assert.equal(lines, 1, "Daily shot count label wrapped");
         await select("Both");
         await layout();
       }
     }
     console.log("Layout passed at", width);
   }
+
+  await visit("/");
+  const activity = el(".activity .chart");
+  for (const [label, length] of [
+    ["7 days", 7],
+    ["1 year", 365],
+  ]) {
+    await select(label);
+    const points = Number(await activity.getAttribute("aria-valuemax"));
+    assert.ok(points > 0 && points <= length);
+    if (length === 7) assert.equal(points, 7);
+    else assert.ok(points > 7);
+    await activity.press("Home");
+    assert.equal(await activity.getAttribute("aria-valuenow"), "1");
+    assert.ok((await activity.getAttribute("aria-valuetext")).startsWith(await el(".ship-count time").innerText()));
+    await activity.press("End");
+  }
+  for (const [name, target, content] of [
+    ["Most traded", "/prices/?item=", ".converter"],
+    ["Ammo use", "/weapons/?lines=", ".trace"],
+    ["Most collected", "/farming/?item=", ".farm-chart"],
+  ]) {
+    await select(name);
+    await ready();
+    const first = el(".board a").first();
+    const destination = await first.getAttribute("href");
+    assert.ok(destination.startsWith(target));
+    await first.click();
+    await el(content).first().waitFor();
+    assert.equal(page.url(), new URL(destination, base).href);
+    await page.goBack();
+    await ready();
+    assert.ok(await page.getByRole("radio", { name, exact: true }).isChecked());
+    assert.ok(await page.getByRole("radio", { name: "1 year" }).isChecked());
+  }
+  console.log("Activity, rankings and navigation passed");
+
+  await page.route("**/data/prices.json", (route) => route.abort());
+  await visit("/");
+  await el(".ranking [role=alert]").waitFor();
+  await activity.waitFor();
+  await select("Ammo use");
+  await el(".board a").first().waitFor();
+  await select("Most traded");
+  await el(".ranking [role=alert]").waitFor();
+  await page.unroute("**/data/prices.json");
+  await button("Try again").click();
+  await el(".board a").first().waitFor();
+  await el(".activity h1 a").click();
+  await el(".ship-results").waitFor();
 
   const touch = await browser.newPage({
     baseURL: base,
@@ -141,6 +206,10 @@ try {
   console.log("Chart controls passed");
 
   await visit("prices/");
+  await el(".price-head summary").click();
+  await el(".price-head details[open] .note").first().waitFor();
+  await layout();
+  await el(".price-head summary").click();
   await page.getByRole("searchbox").fill("Explosives");
   await el("tbody tr").first().waitFor();
   assert.doesNotMatch(await el("main").innerText(), /No items match/);

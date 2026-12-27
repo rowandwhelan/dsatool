@@ -104,7 +104,9 @@ export function Segments<T extends string>({
   options,
   onChange,
   label,
+  variant = "default",
 }: {
+  variant?: "default" | "tabs" | "period";
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (v: T) => void;
@@ -112,11 +114,11 @@ export function Segments<T extends string>({
 }) {
   const name = useId();
   return (
-    <div class="segments" role="radiogroup" aria-label={label}>
+    <div class={`segments ${variant}`} role="radiogroup" aria-label={label}>
       {options.map(([key, text]) => (
         <label key={key}>
-          <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} />
-          <span>{text}</span>
+          <input type="radio" aria-label={text} name={name} checked={value === key} onChange={() => onChange(key)} />
+          <span>{variant === "period" && key !== "all" ? (key === "365" ? "1Y" : key + "D") : text}</span>
         </label>
       ))}
     </div>

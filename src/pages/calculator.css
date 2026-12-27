@@ -1,16 +1,16 @@
-.planner {
-  max-width: 1100px;
-}
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(310px, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: clamp(36px, 6vw, 80px);
 }
 .workbench > section > .segments {
   display: flex;
+  border-bottom: 1px solid var(--line);
 }
 .summary {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -29,11 +29,10 @@
 .planner .settings {
   animation: appear 0.16s ease-out;
   align-content: start;
+  gap: 15px;
 }
 .mounts {
-  padding: 14px;
-  background: #101614;
-  border-radius: 6px;
+  margin-top: 6px;
 }
 .mounts span {
   font-size: 13px;
@@ -49,7 +48,7 @@
 .slot-bar i {
   display: block;
   transition: width 0.18s ease-out;
-  height: 10px;
+  height: 7px;
 }
 .slot-bar i:first-child,
 .mount-fields label:first-child > span::before {
@@ -77,8 +76,24 @@
 .bank .field {
   flex: 1;
 }
+#supplies {
+  gap: 14px;
+}
+#supplies .spread {
+  min-height: 54px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
 #supplies .field {
-  width: 86px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#supplies .field input {
+  width: 72px;
+}
+.planner .settings > h2 {
+  margin-top: 8px;
 }
 #supplies .field > span {
   font-size: 12px;
@@ -108,6 +123,7 @@
 }
 @media (max-width: 800px) {
   .workbench {
+    gap: 28px;
     grid-template-columns: minmax(0, 1fr);
   }
   .summary {
@@ -129,6 +145,10 @@
   }
   .workbench .spread > .segments {
     flex-grow: 1;
+  }
+  .workbench .segments.tabs {
+    gap: 12px;
+    font-size: 16px;
   }
   .planner .segments span {
     padding-inline: 6px;

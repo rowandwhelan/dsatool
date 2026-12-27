@@ -227,7 +227,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
         )}
         <div class="workbench">
           <section class="panel stack">
-            <Segments label="Ship systems" value={tab} onChange={setTab} options={SECTIONS} />
+            <Segments variant="tabs" label="Ship systems" value={tab} onChange={setTab} options={SECTIONS} />
             {tab === "hull" && (
               <div class="stack settings">
                 <div class="spread">
@@ -270,9 +270,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                   <Numeric label="Starter thrusters" value={Math.min(starter, thrusters)} max={thrusters} onChange={setStarter} />
                   <Numeric label="Seconds per fuel" value={seconds} step={0.1} max={86400} optional onChange={setSeconds} />
                 </div>
-                <p class="note">
-                  Starter thrusters use no fuel. Enter the time one fuel lasts in a powered thruster at your usual throttle.
-                </p>
+                <p class="note">Use the fuel duration at your usual throttle. Starter thrusters need no fuel.</p>
                 <details class="more">
                   <summary>How hull size affects speed</summary>
                   <p class="note">

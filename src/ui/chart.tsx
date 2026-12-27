@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
@@ -28,6 +29,7 @@ export function LineChart({
   remove,
   clear,
   fit = false,
+  readout,
 }: {
   days: string[];
   series: Series[];
@@ -39,6 +41,7 @@ export function LineChart({
   remove?: (slot: number) => void;
   clear?: () => void;
   fit?: boolean;
+  readout?: (at: number) => ComponentChildren;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const instance = useRef<uPlot | null>(null);
@@ -49,8 +52,8 @@ export function LineChart({
     setIndex(null);
     const el = box.current;
     if (!el || !drawable) return;
-    const grid = { stroke: css("--line"), width: 1 };
-    const style = { stroke: css("--muted"), font: '12px "Rubik Variable", sans-serif', grid, ticks: { show: false } };
+    const grid = { stroke: css("--line"), width: 1, dash: [3, 4] };
+    const style = { stroke: css("--muted"), font: '12px "Inter Variable", sans-serif', grid, ticks: { show: false } };
     const dates = dateFormat(days.length > 365);
     // Anchor the first and last dates even when automatic month ticks would
     // leave just one date on a narrow plot. Choose intermediate observations.
@@ -90,8 +93,8 @@ export function LineChart({
           {},
           ...series.map((s) => ({
             stroke: color(s.slot),
-            width: 2,
-            fill: series.length === 1 ? color(s.slot) + "12" : undefined,
+            width: series.length === 1 ? 2.4 : 2,
+            fill: series.length === 1 ? color(s.slot) + "17" : undefined,
             points: { show: days.length < 3 || (s.values.includes(null) && days.length <= 60), size: 5 },
           })),
         ],
@@ -119,26 +122,30 @@ export function LineChart({
   const value = (s: Series) => (s.values[at] == null ? "No data" : format(s.values[at]!));
   return (
     <div class="plot">
-      <div class="readout">
-        <time>{at >= 0 && day(days[at]!)}</time>
-        {series.map((s) => (
-          <div key={s.slot} class="trace">
-            <i class="swatch" style={{ background: `var(--series-${s.slot})` }} />
-            <span>{s.name}</span>
-            <b>{value(s)}</b>
-            {remove && (
-              <button aria-label={`Remove ${s.name}`} onClick={() => remove(s.slot)}>
-                <Icon svg={x} />
-              </button>
-            )}
-          </div>
-        ))}
-        {clear && series.length > 1 && (
-          <button class="clear" onClick={clear}>
-            Clear all
-          </button>
-        )}
-      </div>
+      {readout ? (
+        readout(at)
+      ) : (
+        <div class="readout">
+          <time>{at >= 0 && day(days[at]!)}</time>
+          {series.map((s) => (
+            <div key={s.slot} class="trace">
+              <i class="swatch" style={{ background: `var(--series-${s.slot})` }} />
+              <span>{s.name}</span>
+              <b>{value(s)}</b>
+              {remove && (
+                <button aria-label={`Remove ${s.name}`} onClick={() => remove(s.slot)}>
+                  <Icon svg={x} />
+                </button>
+              )}
+            </div>
+          ))}
+          {clear && series.length > 1 && (
+            <button class="clear" onClick={clear}>
+              Clear all
+            </button>
+          )}
+        </div>
+      )}
       {drawable ? (
         <div
           class="chart"
@@ -198,9 +205,11 @@ export function Spark({ values }: { values: (number | null)[] }) {
         : `${values[i - 1] == null ? "M" : "L"}${(i * 94) / (values.length - 1)} ${hi === lo ? 14 : 25 - (22 * (v - lo)) / (hi - lo)}`,
     )
     .join(" ");
+  const last = values.at(-1);
   return (
-    <svg class="spark" viewBox="0 0 94 28" aria-hidden="true">
-      <path d={path} stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" />
+    <svg class="spark" viewBox="-1 0 98 28" aria-hidden="true">
+      <path d={path} stroke="currentColor" stroke-width="1.65" fill="none" stroke-linejoin="round" />
+      {last != null && <circle cx={94} cy={hi === lo ? 14 : 25 - (22 * (last - lo)) / (hi - lo)} r={2.2} fill="currentColor" />}
     </svg>
   );
 }

@@ -1,165 +1,223 @@
-import { useMemo, useState } from "preact/hooks";
-import arrow from "lucide-static/icons/arrow-up-right.svg?raw";
-import { mount, Bone, Head, Icon, ItemLabel, Ready, Segments } from "../ui/parts.tsx";
-import { useData, useItems } from "../ui/data.ts";
+import { useMemo } from "preact/hooks";
+import arrow from "lucide-static/icons/arrow-right.svg?raw";
+import { mount, Bone, BoneRows, Icon, ItemLabel, Ready, Segments } from "../ui/parts.tsx";
+import { useData, useItems, useOption } from "../ui/data.ts";
 import { LineChart, Spark } from "../ui/chart.tsx";
 import type { Item, PriceData, FarmData, WeaponDay } from "../lib/types.ts";
 import { compact, count, day, flux, percent } from "../lib/format.ts";
 import { usage } from "../lib/weapons.ts";
 import "./home.css";
 
-function SectionLink({ href, title }: { href: string; title: string }) {
+const periods = [
+  ["7", "7 days"],
+  ["30", "30 days"],
+  ["90", "90 days"],
+  ["365", "1 year"],
+] as const;
+const boards = [
+  ["prices", "Most traded"],
+  ["weapons", "Ammo use"],
+  ["farming", "Most collected"],
+] as const;
+
+function Activity() {
+  const ships = useData<number[]>("economy/ships.json");
+  const days = useData<string[]>("economy/days.json");
+  const [span, change] = useOption(
+    "range",
+    periods.map(([key]) => key),
+    "30",
+  );
+  const data = useMemo(
+    () => ({
+      days: days.data?.slice(-Number(span)) ?? [],
+      series: [{ name: "Active ships", slot: 1, values: ships.data?.slice(-Number(span)) ?? [] }],
+    }),
+    [days.data, ships.data, span],
+  );
   return (
-    <a class="section-link" href={href}>
-      <h2>{title}</h2>
-      <Icon svg={arrow} />
-    </a>
+    <section class="activity">
+      <div class="spread">
+        <h1>
+          <a href="/ships/">
+            Active ships
+            <Icon svg={arrow} />
+          </a>
+        </h1>
+        <Segments variant="period" label="Activity period" value={span} options={periods} onChange={change} />
+      </div>
+      <Ready<[string[], number[]]> need={[days, ships]} bone={<Bone height={270} />} what="Ship activity">
+        {() =>
+          !data.days.length ? (
+            <p>No ship records yet.</p>
+          ) : (
+            <LineChart
+              {...data}
+              label="Daily active ships"
+              height={202}
+              readout={(at) => (
+                <div class="ship-count">
+                  <b>{count(data.series[0]!.values[at]!)}</b>
+                  <time>{day(data.days[at]!)}</time>
+                </div>
+              )}
+            />
+          )
+        }
+      </Ready>
+    </section>
   );
 }
 
-function Activity({ days, values }: { days: string[]; values: number[] }) {
-  const [span, change] = useState("30");
-  const data = useMemo(
-    () => ({ days: days.slice(-Number(span)), series: [{ name: "Ships", slot: 1, values: values.slice(-Number(span)) }] }),
-    [days, values, span],
-  );
+const skeleton = <BoneRows rows={8} height={35} />;
+
+function TradeBoard() {
+  const items = useItems();
+  const prices = useData<PriceData>("prices.json");
   return (
-    <>
+    <Ready<[Item[], PriceData]> need={[items, prices]} what="Trade prices" bone={skeleton}>
+      {(_, data) => (
+        <div class="board">
+          <div>
+            <span>
+              Item<span class="narrow">, {data.windowDays} days</span>
+            </span>
+            <span>Ship pairs</span>
+            <span>Trades in {data.windowDays} days</span>
+            <span>Trend</span>
+            <span>Flux each</span>
+          </div>
+          {data.prices.slice(0, 7).map((p) => (
+            <a key={p.id} href={`/prices/?item=${p.id}`}>
+              <ItemLabel item={items.byId!.get(p.id)} id={p.id} />
+              <span>{count(p.traders)}</span>
+              <span>{count(p.trades)}</span>
+              <span>
+                <Spark values={data.history.flux[p.id] ?? []} />
+              </span>
+              <b>{flux(p.flux)}</b>
+            </a>
+          ))}
+          {!data.prices.length && <p>No reliable trade prices yet.</p>}
+        </div>
+      )}
+    </Ready>
+  );
+}
+
+function AmmoBoard() {
+  const items = useItems();
+  const weapons = useData<WeaponDay[]>("weapons.json");
+  return (
+    <Ready<[Item[], WeaponDay[]]> need={[items, weapons]} what="Ammo usage" bone={skeleton}>
+      {(list, all) => {
+        const rows = usage(all.slice(-30), "ammo");
+        const total = rows.reduce((n, r) => n + r.shots, 0);
+        return (
+          <div class="board">
+            <div>
+              <span>
+                Ammo<span class="narrow">, 30 days</span>
+              </span>
+              <span>Hit rate</span>
+              <span>Shots in 30 days</span>
+              <span>Trend</span>
+              <span>Share</span>
+            </div>
+            {rows
+              .filter((r) => r.shots > 0)
+              .slice(0, 7)
+              .map((r) => {
+                const item = list.find((i) => i.name.replace(/\u03b2 /, "Beta ") === r.name);
+                return (
+                  <a href={`/weapons/?lines=${encodeURIComponent(r.name)}`} key={r.name}>
+                    {item ? <ItemLabel item={item} /> : <span>{r.name}</span>}
+                    <span>{percent((r.ship + r.bot) / r.shots, 1)}</span>
+                    <span>{count(r.shots)}</span>
+                    <span>
+                      <Spark values={r.daily} />
+                    </span>
+                    <b>{percent(r.shots / total, 1)}</b>
+                  </a>
+                );
+              })}
+            {!total && <p>No shots recorded.</p>}
+          </div>
+        );
+      }}
+    </Ready>
+  );
+}
+
+function CollectionBoard() {
+  const items = useItems();
+  const farming = useData<FarmData>("farming/30.json");
+  return (
+    <Ready<[Item[], FarmData]> need={[items, farming]} what="Items collected" bone={skeleton}>
+      {(_, data) => {
+        const amounts = new Map<number, { grabbed: number; total: number }>();
+        for (const row of data.rows) {
+          const a = amounts.get(row.item) ?? { grabbed: 0, total: 0 };
+          a.grabbed += row.grabbed;
+          a.total += row.total;
+          amounts.set(row.item, a);
+        }
+        return (
+          <div class="board">
+            <div>
+              <span>
+                Item<span class="narrow">, {data.days} days</span>
+              </span>
+              <span>Collected daily</span>
+              <span>Dropped in {data.days} days</span>
+              <span>Pickup rate</span>
+              <span>Total</span>
+            </div>
+            {[...amounts]
+              .sort((a, b) => b[1].grabbed - a[1].grabbed)
+              .slice(0, 7)
+              .map(([id, a]) => (
+                <a key={id} href={`/farming/?item=${id}&days=30`}>
+                  <ItemLabel item={items.byId!.get(id)} id={id} />
+                  <span>{count(a.grabbed / data.days)}</span>
+                  <span>{count(a.total)}</span>
+                  <span>{a.total ? percent(a.grabbed / a.total, 1) : "N/A"}</span>
+                  <b>{compact(a.grabbed)}</b>
+                </a>
+              ))}
+            {!amounts.size && <p>No items collected.</p>}
+          </div>
+        );
+      }}
+    </Ready>
+  );
+}
+
+function Rankings() {
+  const [view, setView] = useOption(
+    "board",
+    boards.map(([key]) => key),
+    "prices",
+  );
+  const label = { prices: "All prices", weapons: "Weapon stats", farming: "Farming guide" }[view];
+
+  const Board = { prices: TradeBoard, weapons: AmmoBoard, farming: CollectionBoard }[view];
+  return (
+    <section class="ranking">
       <div class="spread">
-        <SectionLink href="/ships/" title="Active ships" />
-        <Segments
-          label="Activity period"
-          value={span}
-          onChange={change}
-          options={[
-            ["30", "30 days"],
-            ["90", "90 days"],
-            ["365", "1 year"],
-          ]}
-        />
+        <Segments variant="tabs" label="Rankings" value={view} onChange={setView} options={boards} />
+        <a href={view === "farming" ? "/farming/?days=30" : `/${view}/`} class="all">
+          {label}
+          <Icon svg={arrow} />
+        </a>
       </div>
-      <LineChart {...data} label="Daily active ships" height={200} />
-    </>
+      <Board />
+    </section>
   );
 }
-function Home() {
-  const items = useItems(),
-    prices = useData<PriceData>("prices.json");
-  const ships = useData<number[]>("economy/ships.json"),
-    days = useData<string[]>("economy/days.json");
-  const farming = useData<FarmData>("farming/30.json"),
-    weapons = useData<WeaponDay[]>("weapons.json");
-  return (
-    <>
-      <Head
-        title="Overview"
-        actions={<span class="muted">{days.data?.length ? "Activity through " + day(days.data.at(-1)!) : null}</span>}
-      />
-      <div class="overview">
-        <section class="panel activity">
-          <Ready<[string[], number[]]> need={[days, ships]} bone={<Bone height={290} />} what="Ship activity">
-            {(d, v) => <Activity days={d} values={v} />}
-          </Ready>
-        </section>
-        <section class="panel">
-          <div class="spread">
-            <SectionLink title="Ammo usage" href="/weapons/" />
-            <small>30 days</small>
-          </div>
-          <Ready<[WeaponDay[], Item[]]> need={[weapons, items]} what="Ammo usage" bone={<Bone height={245} />}>
-            {(all, list) => {
-              const rows = usage(all.slice(-30), "ammo");
-              const total = rows.reduce((n, r) => n + r.shots, 0);
-              return total ? (
-                <div class="ranking">
-                  {rows.slice(0, 5).map((r) => {
-                    const item = list.find((i) => i.name.replace(/\u03b2 /, "Beta ") === r.name);
-                    return (
-                      <a key={r.name} href={`/weapons/?lines=${encodeURIComponent(r.name)}`}>
-                        <div class="spread">
-                          {item ? <ItemLabel item={item} /> : r.name}
-                          <b>{percent(r.shots / total, 1)}</b>
-                        </div>
-                        <div class="meter">
-                          <i style={{ width: percent(r.shots / total, 2) }} />
-                        </div>
-                      </a>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p class="muted">No shots recorded.</p>
-              );
-            }}
-          </Ready>
-        </section>
-        <section class="panel">
-          <Ready<[Item[], PriceData]> need={[items, prices]} what="Trade prices" bone={<Bone height={340} />}>
-            {(_, data) => (
-              <>
-                <div class="spread">
-                  <SectionLink title="Most traded" href="/prices/" />
-                  <small>{data.windowDays} days</small>
-                </div>
-                <div class="leaderboard market">
-                  <div>
-                    <span>Item</span>
-                    <span>Trades</span>
-                    <span>Price trend</span>
-                    <span>Flux each</span>
-                  </div>
-                  {data.prices
-                    .slice()
-                    .sort((a, b) => b.trades - a.trades)
-                    .slice(0, 7)
-                    .map((p) => (
-                      <a key={p.id} href={`/prices/?item=${p.id}`}>
-                        <ItemLabel item={items.byId!.get(p.id)} id={p.id} />
-                        <span>{count(p.trades)}</span>
-                        <span>
-                          <Spark values={data.history.flux[p.id] ?? []} />
-                        </span>
-                        <b>{flux(p.flux)}</b>
-                      </a>
-                    ))}
-                  {!data.prices.length && <p>No reliable trade prices yet.</p>}
-                </div>
-              </>
-            )}
-          </Ready>
-        </section>
-        <section class="panel">
-          <div class="spread">
-            <SectionLink title="Most collected" href="/farming/" />
-            <small>30 days</small>
-          </div>
-          <Ready<[Item[], FarmData]> need={[items, farming]} what="Items collected" bone={<Bone height={310} />}>
-            {(_, data) => {
-              const amounts = new Map<number, number>();
-              for (const row of data.rows) amounts.set(row.item, (amounts.get(row.item) ?? 0) + row.grabbed);
-              return (
-                <div class="leaderboard">
-                  <div>
-                    <span>Item</span>
-                    <span>Collected</span>
-                  </div>
-                  {[...amounts]
-                    .sort((a, b) => b[1] - a[1])
-                    .slice(0, 7)
-                    .map(([id, n]) => (
-                      <a key={id} href={`/farming/?item=${id}`}>
-                        <ItemLabel item={items.byId!.get(id)} id={id} />
-                        <b>{compact(n)}</b>
-                      </a>
-                    ))}
-                  {!amounts.size && <p>No items collected.</p>}
-                </div>
-              );
-            }}
-          </Ready>
-        </section>
-      </div>
-    </>
-  );
-}
-mount(<Home />);
+mount(
+  <>
+    <Activity />
+    <Rankings />
+  </>,
+);

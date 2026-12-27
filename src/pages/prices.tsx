@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import back from "lucide-static/icons/arrow-left.svg?raw";
-import { mount, BoneRows, Head, Icon, ItemLabel, Ready, Search, Segments, Table } from "../ui/parts.tsx";
+import { mount, BoneRows, Icon, ItemLabel, Ready, Search, Segments, Table } from "../ui/parts.tsx";
 import { LineChart, Spark } from "../ui/chart.tsx";
 import { useData, useItems, useParam } from "../ui/data.ts";
 import type { Item, Price, PriceData } from "../lib/types.ts";
@@ -216,10 +216,12 @@ function Prices() {
     prices = useData<PriceData>("prices.json");
   return (
     <>
-      <Head title="Prices" actions={prices.data && <span class="muted">Freeport, last {prices.data.windowDays} days</span>} />
-      <div class="stack">
+      <div class="head price-head">
+        <h1>Prices</h1>
         <details class="more">
-          <summary>How prices are calculated</summary>
+          <summary title="How prices are calculated">
+            {prices.data ? `Freeport, last ${prices.data.windowDays} days` : "How prices are calculated"}
+          </summary>
           {prices.data && (
             <div class="stack">
               <p class="note">
@@ -239,18 +241,18 @@ function Prices() {
             </div>
           )}
         </details>
-        <Ready<[Item[], PriceData]>
-          need={[items, prices]}
-          what="Prices"
-          bone={
-            <div class="panel">
-              <BoneRows rows={14} />
-            </div>
-          }
-        >
-          {(list, data) => <Market items={list} data={data} byId={items.byId!} />}
-        </Ready>
       </div>
+      <Ready<[Item[], PriceData]>
+        need={[items, prices]}
+        what="Prices"
+        bone={
+          <div class="panel">
+            <BoneRows rows={14} />
+          </div>
+        }
+      >
+        {(list, data) => <Market items={list} data={data} byId={items.byId!} />}
+      </Ready>
     </>
   );
 }

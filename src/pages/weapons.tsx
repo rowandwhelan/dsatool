@@ -50,6 +50,7 @@ function Stats({ all, range }: { all: WeaponDay[]; range: string }) {
       <section class="panel">
         <div class="bar spread">
           <Segments
+            variant="tabs"
             label="Group by"
             value={by}
             onChange={setBy}
@@ -162,7 +163,10 @@ function Weapons() {
   );
   return (
     <>
-      <Head title="Weapon stats" actions={<Segments label="Time" value={range} onChange={setRange} options={RANGES} />} />
+      <Head
+        title="Weapon stats"
+        actions={<Segments variant="period" label="Time" value={range} onChange={setRange} options={RANGES} />}
+      />
       <Ready<[WeaponDay[]]> need={[data]} what="Weapon stats" bone={<Bone height={380} />}>
         {(all) => (all.length ? <Stats all={all} range={range} /> : <p>No shots recorded.</p>)}
       </Ready>

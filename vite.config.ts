@@ -4,13 +4,13 @@ import { defineConfig, type Plugin } from "vite";
 
 const PAGES = ["calculator", "blueprint", "prices", "economy", "drops", "farming", "weapons", "ships", "resources", "changelog"];
 const NAV = [
-  ["", [["home", "Overview", "layout-dashboard"]]],
+  ["", [["home", "Home", "layout-dashboard"]]],
   [
     "Ship tools",
     [
       ["calculator", "Calculator", "calculator"],
       ["blueprint", "Blueprint cost", "drafting-compass"],
-      ["ships", "Ship lookup", "scan-search"],
+      ["ships", "Ships", "scan-search"],
     ],
   ],
   [
@@ -42,7 +42,7 @@ const icon = (name: string) =>
 const HEAD = `
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#101514" />
+    <meta name="theme-color" content="#101312" />
     <link rel="icon" type="image/png" href="/images/diamondWrench.png" />`;
 const ANALYTICS = `
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-QJ031LC0LP"></script>
@@ -59,7 +59,7 @@ function shell(production: boolean): Plugin {
       order: "pre",
       handler(html) {
         const page = /data-page="(\w+)"/.exec(html)?.[1];
-        const brand = `<a href="/" class="brand"><img src="/images/diamondWrench.png" width="30" height="30" alt="">DSA Tool</a>`;
+        const brand = `<a href="/" class="brand"><img src="/images/diamondWrench.png" width="32" height="32" alt=""><span>DSA <b>Tool</b></span></a>`;
         const links = NAV.map(
           ([title, entries]) =>
             `<div>${title ? `<h2>${title}</h2>` : ""}${entries
@@ -76,12 +76,12 @@ function shell(production: boolean): Plugin {
             `<a class="skip" href="#content">Skip to content</a>
             <header class="mobile"><button class="icon-button" id="open-menu" aria-label="Menu" aria-controls="rail" aria-expanded="false">${icon("menu")}</button>${brand}</header>
             <div id="shade" hidden></div>
-            <aside id="rail"><div class="mast">${brand}<button id="close-menu" class="icon-button" aria-label="Close menu">${icon("x")}</button></div>
-            <nav aria-label="Tools">${links}</nav></aside><div id="content"><script type="module" src="/src/shell.ts"></script>`,
+            <header id="rail"><div class="nav-inner"><div class="mast">${brand}<button id="close-menu" class="icon-button" aria-label="Close menu">${icon("x")}</button></div>
+            <nav aria-label="Tools">${links}</nav><a class="play" href="https://drednot.io/">drednot.io ${icon("arrow-up-right")}</a></div></header><div id="content"><script type="module" src="/src/shell.ts"></script>`,
           )
           .replace(
             "<!--footer-->",
-            `<footer class="bottom"><p>Independent fan tool. Game art and data by <a href="https://drednot.io/">drednot.io</a>.</p><a href="/privacyPolicy.html">Privacy</a><a href="mailto:contact@dsatool.com">Contact</a></footer></div>`,
+            `<footer class="bottom"><p>Game art and data by <a href="https://drednot.io/">drednot.io</a>.</p><a href="/resources/">Resources</a><a href="/changelog/">Changelog</a><a href="/privacyPolicy.html">Privacy</a><a href="mailto:contact@dsatool.com">Contact</a></footer></div>`,
           );
       },
     },

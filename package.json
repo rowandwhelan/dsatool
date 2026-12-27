@@ -16,8 +16,8 @@
     "test:ui": "node tests/browser.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/oswald": "^6.0.0",
-    "@fontsource-variable/rubik": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/space-grotesk": "^6.0.0",
     "preact": "^11.3.0",
     "uplot": "^1.6.32"
   },
