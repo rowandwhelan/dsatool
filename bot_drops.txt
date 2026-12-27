@@ -1,0 +1,117 @@
+Orange Fool
+    Table 1
+        93.8%    12x Standard Ammo
+        6.3%     1x Cannon (Packaged)
+
+The Coward
+    Table 1
+        50.0%    8x Flux Crystals
+        12.5%    16x Hyper Rubber
+        12.5%    16x Hyper Ice Block
+        6.3%     1x Basketball
+        6.3%     1x Beach Ball
+        6.3%     1x Football
+        6.3%     1x Volleyball
+    Table 2
+        12.5%    100x Standard Ammo
+        12.5%    100x Yank Ammo
+        25.0%    100x ScatterShot Ammo
+        50.0%    100x Sniper Ammo
+    Table 3
+        100.0%   4x Munitions Supply Unit (Packaged)
+
+Red Sentry
+    Table 1
+        95.0%    40x Explosives
+        5.0%     1x Backpack
+
+Blue Rusher
+    Table 1
+        20.0%    32x Iron
+        1.0%     1x Machine Cannon (Packaged)
+        1.0%     1x Burst Cannon (Packaged)
+        1.0%     1x Acute Cannon (Packaged)
+        1.0%     1x Obtuse Cannon (Packaged)
+        76.0%    Nothing
+
+Aqua Shielder
+    Table 1
+        93.0%    2x Shield Core
+        5.0%     1x Shield Generator
+        2.0%     1x Shield Projector
+
+The Shield Master
+    Table 1
+        50.0%    32x Flux Crystals
+        50.0%    32x Hyper Ice Block
+    Table 2
+        80.0%    60x Shield Core
+        18.0%    1x Blueprint Scanner
+        1.0%     1x Manifest Scanner
+        1.0%     1x BoM Scanner
+
+Shield Helper
+    Table 1
+        100.0%   1x Shield Generator
+
+Yellow Hunter
+    Table 1
+        44.0%    32x Explosives
+        44.0%    32x Iron
+        5.5%     16x Thruster Fuel
+        5.5%     1x Cannon (Packaged)
+        0.5%     1x Loader (Packaged)
+        0.5%     1x Pusher (Packaged)
+
+Red Sniper
+    Table 1
+        99.1%    64x Explosives
+        0.1%     1x Launcher Gauntlets
+        0.1%     1x Construction Gauntlets
+        0.1%     1x Booster Boots
+        0.1%     1x Speed Skates
+        0.1%     1x Rocket Pack
+        0.1%     1x Hover Pack
+        0.1%     1x Handheld Pusher
+
+The Lazer Enthusiast
+    Table 1
+        45.0%    64x Flux Crystals
+        45.0%    64x Hyper Rubber
+        10.0%    1x Flux RCD
+    Table 2
+        25.0%    1000x Flak Ammo
+        25.0%    1000x Punch Ammo
+        25.0%    1000x Slug Ammo
+        25.0%    1000x Sniper Ammo
+
+Yellow Mine Guard
+    Table 1
+        5.9%     16x Iron Block
+        5.9%     16x Ladder
+        5.9%     16x Item Net
+        5.9%     16x Walkway
+        5.9%     1x Wrench
+        5.9%     1x Item Shredder
+        5.9%     1x Ship Embiggener
+        5.9%     1x Ship Shrinkinator
+        5.9%     1x Cargo Ejector (Packaged)
+        5.9%     1x Cargo Hatch (Packaged)
+        5.9%     1x Door (Packaged)
+        5.9%     1x Spawn Point (Packaged)
+        5.9%     1x Thruster (Packaged)
+        5.9%     1x Sign (Packaged)
+        5.9%     1x Fluid Tank
+        5.9%     1x Expando Box (Packaged)
+        5.9%     1x Munitions Supply Unit (Packaged)
+
+Eliminator
+    No Drops
+
+== Zone Rare Drops (all bots in the zone) ==
+
+Anarchic
+    Table 1
+        0.2%     1x Advanced Logistics Controller
+        99.8%    Nothing
+
