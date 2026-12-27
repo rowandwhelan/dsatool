@@ -1,15 +1,32 @@
 {
-  "name": "my-project",
+  "name": "dsatool",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "data": "tsx pipeline/run.ts",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "build-js": "browserify ./src/econ.js -o ./public/bundle.js"
+    "test": "vitest run"
   },
   "dependencies": {
-    "dayjs": "^1.11.10",
-    "vite": "^4.5.1"
+    "@fontsource-variable/oswald": "^6.0.0",
+    "@fontsource-variable/rubik": "^6.0.0",
+    "preact": "^11.3.0",
+    "uplot": "^1.6.32"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^22.20.8",
+    "dsabp-js": "^0.4.13",
+    "lucide-static": "^1.96.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }
