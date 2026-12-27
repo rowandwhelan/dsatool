@@ -20,5 +20,6 @@ jobs:
       - run: bash pipeline/restore.sh
       - run: npm run data:snapshot
       - run: npm run build
+      - run: npm run test:ui
       - name: Check the daily refresh against the game servers
         run: npm run data

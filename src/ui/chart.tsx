@@ -1,101 +1,206 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import { compact, day } from "../lib/format.ts";
+import x from "lucide-static/icons/x.svg?raw";
+import { compact, count, day } from "../lib/format.ts";
+import { Icon } from "./parts.tsx";
+import "./chart.css";
 
 export interface Series {
   name: string;
-  /** Color slot, 1 to 6. It stays with the series when others are removed. */
   slot: number;
   values: (number | null)[];
 }
 export const MAX_SERIES = 6;
-
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const color = (slot: number) => css(`--series-${slot}`);
+const dateFormat = (months: boolean) =>
+  new Intl.DateTimeFormat("en-US", { month: "short", ...(months ? { year: "2-digit" } : { day: "numeric" }), timeZone: "UTC" });
 
-export function LineChart({ days, series, log = false, format = compact, axis: axisFormat = format, height = 340, label }: {
+export function LineChart({
+  days,
+  series,
+  log = false,
+  format = count,
+  axis = compact,
+  height = 252,
+  label,
+  remove,
+  clear,
+  fit = false,
+}: {
   days: string[];
   series: Series[];
   log?: boolean;
   format?: (n: number) => string;
-  /** Shorter numbers for the axis, when the values need more digits. */
   axis?: (n: number) => string;
   height?: number;
   label: string;
+  remove?: (slot: number) => void;
+  clear?: () => void;
+  fit?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<{ at: number; left: number; flip: boolean } | null>(null);
-
-  useEffect(() => {
-    setTip(null);
-    const el = box.current!;
+  const instance = useRef<uPlot | null>(null);
+  const [index, setIndex] = useState<number | null>(null);
+  const at = Math.min(index ?? days.length - 1, days.length - 1);
+  const drawable = series.some((s) => s.values.some((n) => n !== null && (!log || n > 0)));
+  useLayoutEffect(() => {
+    setIndex(null);
+    const el = box.current;
+    if (!el || !drawable) return;
     const grid = { stroke: css("--line"), width: 1 };
-    const axis = { stroke: css("--muted"), font: '12px "Rubik Variable", sans-serif', grid, ticks: { show: false } };
+    const style = { stroke: css("--muted"), font: '12px "Rubik Variable", sans-serif', grid, ticks: { show: false } };
+    const dates = dateFormat(days.length > 365);
+    // Anchor the first and last dates even when automatic month ticks would
+    // leave just one date on a narrow plot. Choose intermediate observations.
+    const ticks = (u: uPlot) => {
+      const x = u.data[0];
+      if (x.length < 2) return Array.from(x);
+      const intervals = Math.max(1, Math.min(x.length - 1, Math.floor((u.width - 88) / 83)));
+      return Array.from({ length: intervals + 1 }, (_, i) => x[Math.round((i * (x.length - 1)) / intervals)]!);
+    };
     const plot = new uPlot(
       {
         width: el.clientWidth,
         height,
         legend: { show: false },
-        padding: [12, 22, 0, 0],
+        padding: [12, 30, 0, 0],
         tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), "Etc/UTC"),
         cursor: {
           y: false,
-          points: { size: 8 },
+          points: { size: 9 },
           drag: { x: false, y: false },
-          // The line stops at each day, so that it always marks the day that the box describes.
+          lock: false,
           move: (u, left, top) => (left < 0 ? [left, top] : [u.valToPos(u.data[0][u.posToIdx(left)]!, "x"), top]),
         },
-        scales: { y: log ? { distr: 3 } : { range: (_, min, max) => (min === null ? [0, 1] : [0, (max || 1) * 1.08]) } },
-        axes: [{ ...axis, grid: { show: false } }, { ...axis, size: 58, values: (_, ticks) => ticks.map((t) => (t === null ? "" : axisFormat(t))) }],
-        series: [{}, ...series.map((s) => ({ stroke: css(`--series-${s.slot}`), width: 2, points: { show: days.length < 3 || (s.values.includes(null) && days.length <= 60) } }))],
-        hooks: {
-          setCursor: [
-            (u) => {
-              const { idx, left } = u.cursor;
-              setTip(idx == null || left == null || left < 0 ? null : { at: idx, left: left + u.bbox.left / devicePixelRatio, flip: left > u.over.clientWidth / 2 });
-            },
-          ],
-        },
+        scales: { y: log ? { distr: 3 } : fit ? {} : { range: (_, __, max) => [0, (max || 1) * 1.075] } },
+        axes: [
+          {
+            ...style,
+            grid: { show: false },
+            splits: ticks,
+            size: 32,
+            gap: 10,
+            values: (_, ticks) => ticks.map((t) => (t == null ? "" : dates.format(t * 1000))),
+          },
+          { ...style, space: 42, size: 56, gap: 9, values: (_, ticks) => ticks.map((t) => (t == null ? "" : axis(t))) },
+        ],
+        series: [
+          {},
+          ...series.map((s) => ({
+            stroke: color(s.slot),
+            width: 2,
+            fill: series.length === 1 ? color(s.slot) + "12" : undefined,
+            points: { show: days.length < 3 || (s.values.includes(null) && days.length <= 60), size: 5 },
+          })),
+        ],
+        hooks: { setCursor: [(u) => setIndex(u.cursor.left != null && u.cursor.left >= 0 ? (u.cursor.idx ?? null) : null)] },
       },
-      // A log scale has no zero, so days with none of an item are left out.
       [days.map((d) => Date.parse(d) / 1000), ...series.map((s) => (log ? s.values.map((v) => v || null) : s.values))],
       el,
     );
-    const watch = new ResizeObserver(() => plot.setSize({ width: el.clientWidth, height }));
+    instance.current = plot;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth !== plot.width) plot.setSize({ width: el.clientWidth, height });
+    });
     watch.observe(el);
     return () => {
       watch.disconnect();
       plot.destroy();
+      instance.current = null;
     };
-  }, [days, series, log, height]);
+  }, [days, series, log, height, fit, drawable, axis]);
 
+  const point = (left: number) => {
+    const p = instance.current;
+    if (p) p.setCursor({ left: Math.max(0, Math.min(left, p.over.clientWidth)), top: height / 2 });
+  };
+  const value = (s: Series) => (s.values[at] == null ? "No data" : format(s.values[at]!));
   return (
-    <div>
-      {series.length > 1 && (
-        <ul class="legend">
-          {series.map((s) => (
-            <li key={s.name}>
-              <span class="swatch" style={{ background: `var(--series-${s.slot})` }} />
-              {s.name}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div class="chart" role="img" aria-label={label} style={{ height: `${height}px` }}>
-        <div ref={box} />
-        {tip && tip.at < days.length && (
-          <div class="tip" style={tip.flip ? { right: `calc(100% - ${tip.left - 12}px)` } : { left: `${tip.left + 12}px` }}>
-            <p>{day(days[tip.at]!)}</p>
-            {series.map((s) => (
-              <div key={s.name}>
-                <span class="swatch" style={{ background: `var(--series-${s.slot})` }} />
-                <b>{s.values[tip.at] == null ? "None" : format(s.values[tip.at]!)}</b>
-                <span>{s.name}</span>
-              </div>
-            ))}
+    <div class="plot">
+      <div class="readout">
+        <time>{at >= 0 && day(days[at]!)}</time>
+        {series.map((s) => (
+          <div key={s.slot} class="trace">
+            <i class="swatch" style={{ background: `var(--series-${s.slot})` }} />
+            <span>{s.name}</span>
+            <b>{value(s)}</b>
+            {remove && (
+              <button aria-label={`Remove ${s.name}`} onClick={() => remove(s.slot)}>
+                <Icon svg={x} />
+              </button>
+            )}
           </div>
+        ))}
+        {clear && series.length > 1 && (
+          <button class="clear" onClick={clear}>
+            Clear all
+          </button>
         )}
       </div>
+      {drawable ? (
+        <div
+          class="chart"
+          tabIndex={0}
+          role="slider"
+          aria-label={label}
+          aria-valuemin={1}
+          aria-valuemax={days.length}
+          aria-valuenow={at + 1}
+          aria-valuetext={day(days[at]!) + ", " + series.map((s) => s.name + " " + value(s)).join(", ")}
+          ref={box}
+          style={{ height }}
+          onPointerDown={(e) => {
+            const p = instance.current;
+            if (p) point(e.clientX - p.over.getBoundingClientRect().left);
+          }}
+          onPointerMove={(e) => {
+            const p = instance.current;
+            if (p && e.pointerType !== "mouse") point(e.clientX - p.over.getBoundingClientRect().left);
+          }}
+          onKeyDown={(e) => {
+            const p = instance.current;
+            if (!p) return;
+            const next = (
+              {
+                Home: 0,
+                End: days.length - 1,
+                ArrowLeft: at - 1,
+                ArrowRight: at + 1,
+                ArrowUp: at + 1,
+                ArrowDown: at - 1,
+              } as Record<string, number>
+            )[e.key];
+            if (next === undefined) return;
+            e.preventDefault();
+            point(p.valToPos(p.data[0][Math.min(days.length - 1, Math.max(0, next))]!, "x"));
+          }}
+        />
+      ) : (
+        <p class="muted">
+          {log ? "No positive values to plot. Turn off log scale to see zeros." : "No observations in this period."}
+        </p>
+      )}
     </div>
+  );
+}
+
+export function Spark({ values }: { values: (number | null)[] }) {
+  const valid = values.filter((v) => v !== null);
+  if (valid.length < 2) return <span class="muted">No trend</span>;
+  const lo = Math.min(...valid),
+    hi = Math.max(...valid);
+  const path = values
+    .map((v, i) =>
+      v === null
+        ? ""
+        : `${values[i - 1] == null ? "M" : "L"}${(i * 94) / (values.length - 1)} ${hi === lo ? 14 : 25 - (22 * (v - lo)) / (hi - lo)}`,
+    )
+    .join(" ");
+  return (
+    <svg class="spark" viewBox="0 0 94 28" aria-hidden="true">
+      <path d={path} stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" />
+    </svg>
   );
 }

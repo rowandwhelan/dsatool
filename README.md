@@ -15,7 +15,7 @@ npm run dev
 
 The restore script downloads the saved game data from the `data` branch and creates `.state`. It stops if that directory already exists. Use `npm run data:snapshot` to rebuild from it offline. Use `npm run data` to get new dumps from the game.
 
-Run `npm test` for the tests. Run `npm run build` to check the types and build the site in `dist`.
+Run `npm test` for the tests. Run `npm run build` to check the types and build the site in `dist`. Then run `npm run test:ui` to check the built site in headless Chrome. The test uses the local data and blocks analytics and ads.
 
 ## How it works
 

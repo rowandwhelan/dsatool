@@ -1,71 +1,297 @@
-import { useState } from "preact/hooks";
-import { mount, BoneRows, Head, ItemLabel, Meter, Ready, Search, Segments, Table } from "../ui/parts.tsx";
-import { useData, useItems, useParam } from "../ui/data.ts";
+import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import chevrons from "lucide-static/icons/chevrons-up-down.svg?raw";
+import next from "lucide-static/icons/chevron-right.svg?raw";
+import { mount, Bone, BoneRows, Failed, Head, Icon, ItemLabel, Ready, Segments } from "../ui/parts.tsx";
+import { useData, useParam, type Loaded } from "../ui/data.ts";
 import type { DropTable, FarmData, Item } from "../lib/types.ts";
-import { compact, itemName, matches, percent } from "../lib/format.ts";
-import { perKill, sourceName, spots } from "../lib/farming.ts";
+import { compact, count, itemName, matches, percent } from "../lib/format.ts";
+import { sourceName, spots, yieldFor } from "../lib/farming.ts";
+import { FLUX } from "../lib/value.ts";
+import "../farming.css";
 
-function Farming() {
-  const items = useItems();
-  const [span, setSpan] = useState<"7" | "30">("7");
-  const farm = useData<FarmData>(`farming/${span}.json`);
-  const drops = useData<DropTable[]>("drops.json");
-  const [by, setBy] = useState<"source" | "zone">("source");
+function ItemPicker({ items, selected, choose }: { items: Item[]; selected?: Item; choose: (id: number) => void }) {
+  const id = useId();
+  const [query, setQuery] = useState<string | null>(null);
+  const [index, setIndex] = useState(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const active = useRef<HTMLLIElement>(null);
+  const open = query !== null;
+  const list = items.filter((i) => matches(itemName(i.name), query ?? ""));
+  const current = list[index];
+  useLayoutEffect(() => {
+    if (open) field.current?.focus({ preventScroll: true });
+    const node = active.current;
+    const list = node?.parentElement;
+    if (node && list) {
+      const y = node.offsetTop;
+      if (y < list.scrollTop) list.scrollTop = y;
+      else if (y + node.offsetHeight > list.scrollTop + list.clientHeight)
+        list.scrollTop = y + node.offsetHeight - list.clientHeight;
+    }
+  }, [query, index]);
+  const start = () => {
+    setQuery("");
+    setIndex(
+      Math.max(
+        0,
+        items.findIndex((i) => i.id === selected?.id),
+      ),
+    );
+  };
+  const pick = (item: Item) => {
+    if (item.id !== selected?.id) choose(item.id);
+    setQuery(null);
+    trigger.current?.focus({ preventScroll: true });
+  };
+  return (
+    <div class="farm-picker">
+      <button
+        ref={trigger}
+        class="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={start}
+        aria-label={selected ? `Change item, ${itemName(selected.name)}` : "Choose an item"}
+      >
+        {selected ? <ItemLabel key={selected.id} item={selected} /> : "Choose an item"}
+        <Icon svg={chevrons} />
+      </button>
+      {open && (
+        <div class="farm-options">
+          <input
+            type="search"
+            list={undefined}
+            role="combobox"
+            aria-label="Find an item"
+            placeholder="Find an item"
+            ref={field}
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls={id}
+            aria-activedescendant={current && `${id}-${current.id}`}
+            value={query}
+            onInput={(e) => {
+              setQuery(e.currentTarget.value);
+              setIndex(0);
+            }}
+            onBlur={() => setQuery(null)}
+            onKeyDown={(e) => {
+              if (e.isComposing) return;
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setIndex(Math.max(0, Math.min(index + (e.key === "ArrowDown" ? 1 : -1), list.length - 1)));
+              } else if (e.key === "Escape" || (e.key === "Enter" && current)) {
+                e.preventDefault();
+                if (e.key === "Enter" && current) pick(current);
+                else trigger.current?.focus({ preventScroll: true });
+                setQuery(null);
+              }
+            }}
+          />
+          <ul role="listbox" id={id} aria-label="Items" onMouseDown={(e) => e.preventDefault()}>
+            {list.map((item, i) => (
+              <li
+                key={item.id}
+                id={`${id}-${item.id}`}
+                role="option"
+                aria-selected={index === i}
+                ref={index === i ? active : null}
+                onClick={() => pick(item)}
+              >
+                <ItemLabel item={item} />
+              </li>
+            ))}
+          </ul>
+          {!list.length && (
+            <p class="note" role="status">
+              No drops match this item name.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops: Loaded<DropTable[]> }) {
   const [param, setParam] = useParam("item");
-  const [query, setQuery] = useState("");
-  const chosen = Number(param ?? 5);
+  const [group, setGroup] = useParam("by");
+  const [sort, setSort] = useParam("rank", true);
+  const by = group === "zone" ? "zone" : "source";
+  const item = items.find((i) => i.id === Number(param ?? FLUX));
+  const available = new Set(data.rows.map((r) => r.item));
+  const choices = items.filter((i) => available.has(i.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const rows = item
+    ? spots(data.rows, item.id, by).map((r) => {
+        const drop = drops.data && r.src ? yieldFor(drops.data, r.src, r.zone, item.name) : null;
+        return {
+          ...r,
+          daily: r.total / data.days,
+          picked: r.total ? r.grabbed / r.total : null,
+          average: drop?.average ?? null,
+          bot: drop?.source.bot,
+        };
+      })
+    : [];
+  const waiting = by === "source" && !drops.data && !drops.failed;
+  const perBot = waiting || rows.some((r) => r.average !== null);
+  const metric = sort === "average" && perBot ? "average" : sort === "picked" ? "picked" : "daily";
+  rows.sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1));
+  const max = metric === "picked" ? 1 : (rows[0]?.[metric] ?? 0);
+  const labels = { daily: "Dropped per day", picked: "Picked up", average: "Per kill" };
+  const others = (["daily", "picked", "average"] as const).filter((m) => m !== metric && (m !== "average" || perBot));
+  const total = rows.reduce((sum, r) => sum + r.total, 0);
+  const grabbed = rows.reduce((sum, r) => sum + r.grabbed, 0);
+  const controls = (
+    <div class="bar loot-controls">
+      <ItemPicker items={choices} selected={item} choose={(id) => setParam(String(id))} />
+      <Segments
+        label="Group by"
+        value={by}
+        onChange={setGroup}
+        options={[
+          ["source", "Sources"],
+          ["zone", "Zones"],
+        ]}
+      />
+      {rows.length > 0 && (
+        <label class="farm-order">
+          <span>Rank by</span>
+          <select aria-label="Rank by" value={metric} onChange={(e) => setSort(e.currentTarget.value)}>
+            <option value="daily">{labels.daily}</option>
+            <option value="picked">{labels.picked}</option>
+            {perBot && <option value="average">{labels.average}</option>}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+  if (!item)
+    return (
+      <>
+        {controls}
+        <p class="muted" role="status">
+          Unknown item. Choose an item to see where it drops.
+        </p>
+      </>
+    );
+  if (!rows.length)
+    return (
+      <>
+        {controls}
+        <p class="muted" role="status">
+          No {itemName(item.name)} drops recorded in the last {data.days} days.
+        </p>
+      </>
+    );
   return (
     <>
-      <Head title="Farming">Where items come from in the game, counted across all players.</Head>
-      <Ready<[Item[], FarmData, DropTable[]]> need={[items, farm, drops]} what="Farming data" bone={<div class="side"><div class="panel"><BoneRows rows={12} /></div><div class="panel"><BoneRows rows={12} /></div></div>}>
-        {(_, data, tables) => {
-          const totals = new Map<number, number>();
-          for (const r of data.rows) totals.set(r.item, (totals.get(r.item) ?? 0) + r.total);
-          const list = [...totals].sort((a, b) => b[1] - a[1]).map(([id]) => items.byId!.get(id)).filter((i): i is Item => Boolean(i));
-          const item = items.byId!.get(chosen);
-          const rows = spots(data.rows, chosen, by);
-          const most = rows[0]?.total ?? 1;
-          const shown = list.filter((i) => matches(i.name, query));
-          return (
-            <div class="side">
-              <section class="panel" aria-label="Items">
-                <div class="bar"><Search value={query} onInput={setQuery} label="Find an item" /></div>
-                <div class="list">
-                  {shown.map((i) => (
-                    <button key={i.id} aria-pressed={i.id === chosen} onClick={() => setParam(String(i.id))}><ItemLabel item={i} /></button>
-                  ))}
-                  {!shown.length && <p class="muted" style={{ padding: "0 8px" }}>No bot, mine or chest gives an item with this name.</p>}
-                </div>
-              </section>
-              <section class="panel">
-                <h2>{item ? itemName(item.name) : "Unknown item"}</h2>
-                <div class="bar">
-                  <Segments label="Group by" value={by} onChange={setBy} options={[["source", "Bots and mines"], ["zone", "Zones"]]} />
-                  <Segments label="Time" value={span} onChange={setSpan} options={[["7", "7 days"], ["30", "30 days"]]} />
-                </div>
-                {rows.length === 0 ? (
-                  <p class="muted">Nothing gave this item in the last {data.days} days.</p>
+      {controls}
+      <p class="farm-summary" role="status">
+        Ships picked up <strong>{count(grabbed)}</strong> of <strong>{count(total)}</strong> drops across both realms.
+      </p>
+      {by === "source" && drops.failed && <Failed what="Per-kill averages" retry={drops.retry} />}
+      <div class={`farm-chart ${perBot ? "farm-per-bot" : ""}`}>
+        <div class="farm-row loot-head" aria-hidden="true">
+          <span>{by === "source" ? "Source" : "Zone"}</span>
+          {others.map((key) => (
+            <span key={key}>{labels[key]}</span>
+          ))}
+          <span>{labels[metric]}</span>
+        </div>
+        <ol>
+          {rows.map((r) => {
+            const show = (key: keyof typeof labels) => {
+              const n = r[key];
+              if (key === "average" && waiting) return <Bone width="46px" height={16} />;
+              if (n === null)
+                return <span class="muted">{key === "average" && r.src?.startsWith("block - ") ? "N/A" : "Unknown"}</span>;
+              return key === "picked" ? percent(n, 1) : compact(n);
+            };
+            const share = max > 0 ? (r[metric] ?? 0) / max : 0;
+            const body = (
+              <>
+                <span class="farm-source">
+                  {r.src ? (
+                    <>
+                      {sourceName(r.src)}
+                      <small>{r.zone}</small>
+                    </>
+                  ) : (
+                    r.zone
+                  )}
+                </span>
+                {others.map((key) => (
+                  <span class="farm-stat" key={key}>
+                    <small>{labels[key]}</small>
+                    {show(key)}
+                  </span>
+                ))}
+                <span class="loot-value">
+                  <span class="loot-track" aria-hidden="true">
+                    {share > 0 && <i style={{ width: `${100 * share}%` }} />}
+                  </span>
+                  <span>
+                    <small>{labels[metric]}</small>
+                    {show(metric)}
+                  </span>
+                </span>
+                {r.bot && <Icon svg={next} />}
+              </>
+            );
+            return (
+              <li key={`${r.zone}|${r.src}`}>
+                {r.bot ? (
+                  <a class="farm-row" href={`/drops/?bot=${encodeURIComponent(r.bot)}`} title={`See ${r.bot} drop rates`}>
+                    {body}
+                  </a>
                 ) : (
-                  <Table
-                    rows={rows}
-                    id={(r) => `${r.zone}|${r.src}`}
-                    start={["total", -1]}
-                    columns={[
-                      { key: "zone", label: "Zone", cell: (r) => r.zone, sort: (r) => r.zone },
-                      ...(by === "source" ? [{ key: "src", label: "From", cell: (r: (typeof rows)[number]) => sourceName(r.src!), sort: (r: (typeof rows)[number]) => sourceName(r.src!) }] : []),
-                      { key: "total", label: "Per day", num: true, cell: (r) => compact(Math.round((r.total / data.days) * 10) / 10), sort: (r) => r.total },
-                      { key: "bar", label: "", wide: true, cell: (r) => <Meter share={r.total / most} /> },
-                      { key: "taken", label: "Picked up", num: true, wide: by === "source", cell: (r) => percent(r.grabbed / r.total), sort: (r) => r.grabbed / r.total },
-                      ...(by === "source" ? [{ key: "kill", label: "Per kill", num: true, cell: (r: (typeof rows)[number]) => { const n = item && perKill(tables, r.src!, r.zone, item.name); return n ? compact(Number(n.toPrecision(2))) : ""; }, sort: (r: (typeof rows)[number]) => (item && perKill(tables, r.src!, r.zone, item.name)) || null }] : []),
-                    ]}
-                  />
+                  <div class="farm-row">{body}</div>
                 )}
-                <p class="note" style={{ marginTop: "14px" }}>Busy zones have high totals because more players farm there. To compare bots, use the average per kill.</p>
-              </section>
-            </div>
-          );
-        }}
-      </Ready>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      {perBot && (
+        <p class="note">
+          Per kill uses <a href="https://pub.drednot.io/prod/econ/bot_drops.txt">published odds</a> and current zone bonuses.
+          Unlisted drops have no estimate.
+        </p>
+      )}
+    </>
+  );
+}
+
+function Farming() {
+  const items = useData<Item[]>("items.json");
+  const [days, setDays] = useParam("days");
+  const span = days === "30" ? "30" : "7";
+  const farm = useData<FarmData>(`farming/${span}.json`);
+  const drops = useData<DropTable[]>("drops.json");
+  return (
+    <>
+      <Head
+        title="Farming"
+        actions={
+          <Segments
+            label="Time period"
+            value={span}
+            onChange={setDays}
+            options={[
+              ["7", "7 days"],
+              ["30", "30 days"],
+            ]}
+          />
+        }
+      />
+      <section class="panel loot-panel">
+        <Ready<[Item[], FarmData]> need={[items, farm]} what="Farming data" bone={<BoneRows rows={12} height={38} />}>
+          {(list, data) => <Ranking data={data} items={list} drops={drops} />}
+        </Ready>
+      </section>
     </>
   );
 }

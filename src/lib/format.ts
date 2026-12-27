@@ -23,4 +23,8 @@ export function duration(seconds: number) {
 }
 /** Names in the game data say "(Packaged)" for anything that can be built. */
 export const itemName = (name: string) => name.replace(/ \(Packaged\)$/, "").replace(/, Packaged\)$/, ")");
-export const matches = (name: string, query: string) => query.toLowerCase().split(/\s+/).every((word) => name.toLowerCase().includes(word));
+const searchable = (s: string) => s.toLowerCase().replace(/\u03b2/g, "beta");
+export const matches = (name: string, query: string) => {
+  const text = searchable(name);
+  return searchable(query).split(/\s+/).every(word => text.includes(word));
+};

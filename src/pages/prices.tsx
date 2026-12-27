@@ -1,6 +1,7 @@
-import { useState } from "preact/hooks";
-import { mount, BoneRows, Head, ItemLabel, Ready, Search, Segments, Table } from "../ui/parts.tsx";
-import { LineChart } from "../ui/chart.tsx";
+import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import back from "lucide-static/icons/arrow-left.svg?raw";
+import { mount, BoneRows, Head, Icon, ItemLabel, Ready, Search, Segments, Table } from "../ui/parts.tsx";
+import { LineChart, Spark } from "../ui/chart.tsx";
 import { useData, useItems, useParam } from "../ui/data.ts";
 import type { Item, Price, PriceData } from "../lib/types.ts";
 import { compact, count, flux, itemName, matches, percent } from "../lib/format.ts";
@@ -9,108 +10,247 @@ import { canCraft, materials } from "../lib/blueprint.ts";
 
 interface Row {
   item: Item;
-  flux: number;
+  flux?: number;
   trade?: Price;
 }
-
 const range = ({ low, high }: Price) => (flux(low) === flux(high) ? flux(low) : `${flux(low)} to ${flux(high)}`);
+const options = [
+  ["all", "All"],
+  ["traded", "Traded"],
+  ["crafted", "Crafted"],
+  ["missing", "Unpriced"],
+] as const;
 
 function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<number, Item> }) {
-  const history = data.history.flux[row.item.id];
+  const { item, trade } = row;
+  const history = data.history.flux[item.id];
+  const chart = useMemo(() => {
+    const start = history?.findIndex((v) => v !== null) ?? -1;
+    return { days: data.history.days.slice(start), series: [{ name: "Flux each", slot: 1, values: history?.slice(start) ?? [] }] };
+  }, [history, data.history.days]);
+  const [amount, setAmount] = useState("1");
+  const [unit, change] = useState<"items" | "flux">("items");
+  const price = row.flux;
+  const valid = Number(amount) > 0 && Number(amount) <= 1e9;
   return (
-    <div class="stack" style={{ padding: "6px 0" }}>
-      {row.trade ? history && history.filter((price) => price !== null).length > 1 && (
-        <LineChart days={data.history.days} series={[{ name: itemName(row.item.name), slot: 1, values: history }]} format={flux} axis={compact} height={200} label={`Flux price of ${row.item.name} over time`} />
+    <section class="stack panel">
+      <h2>
+        <ItemLabel item={item} />
+      </h2>
+      {trade && (
+        <dl class="facts across">
+          <div>
+            <dt>Usual range in flux</dt>
+            <dd>{range(trade)}</dd>
+          </div>
+          <div>
+            <dt>Ship pairs</dt>
+            <dd>{count(trade.traders)}</dd>
+          </div>
+          <div>
+            <dt>Flux trades</dt>
+            <dd>{count(trade.direct)}</dd>
+          </div>
+          <div>
+            <dt>Barter or mixed</dt>
+            <dd>{count(trade.trades - trade.direct)}</dd>
+          </div>
+        </dl>
+      )}
+      {trade &&
+        (history && history.filter((v) => v !== null).length > 1 ? (
+          <LineChart {...chart} format={flux} axis={compact} fit height={230} label={`Flux per ${itemName(item.name)}`} />
+        ) : (
+          <p class="muted">{flux(trade.flux)} flux each. No earlier price to compare.</p>
+        ))}
+      {canCraft(item) && (
+        <>
+          <h3>Materials per item</h3>
+          <div class="goods">
+            {Object.entries(materials({ [item.id]: 1 }, byId, false)).map(([id, n]) => (
+              <ItemLabel key={id} item={byId.get(Number(id))} before={compact(n)} />
+            ))}
+          </div>
+        </>
+      )}
+      {price === undefined ? (
+        <p class="muted">No reliable price from Freeport trades or material costs.</p>
       ) : (
-        <div class="goods">
-          {Object.entries(materials({ [row.item.id]: 1 }, byId, false)).map(([id, n]) => (
-            <ItemLabel key={id} item={byId.get(Number(id))} before={compact(n)} />
-          ))}
+        <div class="converter">
+          <Segments
+            label="Convert from"
+            options={[
+              ["items", "Items"],
+              ["flux", "Flux"],
+            ]}
+            value={unit}
+            onChange={change}
+          />
+          <input
+            aria-label={unit === "items" ? "Item quantity" : "Flux amount"}
+            type="number"
+            value={amount}
+            min={0}
+            max={1e9}
+            step="any"
+            aria-invalid={!valid}
+            onInput={(e) => setAmount(e.currentTarget.value)}
+          />
+          <output>
+            {valid
+              ? unit === "items"
+                ? `${flux(price * Number(amount))} flux`
+                : `${flux(Number(amount) / price)} items`
+              : "Enter a positive amount up to 1 billion."}
+          </output>
         </div>
       )}
-      {row.flux < 1 && <p class="note narrow">{flux(1 / row.flux)} items per flux</p>}
-      {row.trade && (
-        <p class="note">
-          {count(row.trade.trades)} likely trades between {count(row.trade.traders)} ship pairs. {count(row.trade.direct)} for flux alone and {count(row.trade.trades - row.trade.direct)} involving other items. <span class="narrow">Usual price range of {range(row.trade)} flux.</span>
-        </p>
+      <div class="actions">
+        <a class="button" href={`/economy/?items=${item.id}`}>
+          Supply history
+        </a>
+        <a class="button" href={`/farming/?item=${item.id}`}>
+          Farming sources
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: Map<number, Item> }) {
+  const [query, setQuery] = useParam("q", true);
+  const [mode, setMode] = useParam("filter", true);
+  const show = options.find(([id]) => id === mode)?.[0] ?? "all";
+  const [open, setOpen] = useParam("item");
+  const action = useRef<HTMLButtonElement>(null);
+  const previous = useRef<{ y: number; focus: HTMLElement | null } | null>(null);
+  useLayoutEffect(() => {
+    if (open) {
+      scrollTo(0, 0);
+      if (previous.current) action.current?.focus({ preventScroll: true });
+    } else if (previous.current) {
+      scrollTo(0, previous.current.y);
+      previous.current.focus?.focus({ preventScroll: true });
+    }
+  }, [open]);
+  const all = useMemo(() => {
+    const values = fluxValues(items, data),
+      trades = new Map(data.prices.map((p) => [p.id, p]));
+    return items.filter((i) => i.id !== FLUX).map((item) => ({ item, flux: values.get(item.id), trade: trades.get(item.id) }));
+  }, [items, data]);
+  const rows = all.filter(
+    (r) =>
+      matches(itemName(r.item.name), query ?? "") &&
+      (show === "all" || show === (r.trade ? "traded" : r.flux !== undefined ? "crafted" : "missing")),
+  );
+  const current = all.find((r) => String(r.item.id) === open);
+  return (
+    <div class="stack">
+      {open && (
+        <>
+          <div>
+            <button class="button" ref={action} onClick={() => (previous.current ? history.back() : setOpen(null))}>
+              <Icon svg={back} />
+              All prices
+            </button>
+          </div>
+          {current ? <Detail key={open} row={current} data={data} byId={byId} /> : <p class="muted">This item is unavailable.</p>}
+        </>
       )}
+      <section hidden={!!open} class="panel">
+        <div class="bar spread">
+          <Search value={query ?? ""} onInput={(q) => setQuery(q || null)} label="Find an item" />
+          <Segments label="Items to show" value={show} onChange={setMode} options={options} />
+        </div>
+        {rows.length ? (
+          <Table<Row>
+            rows={rows}
+            id={(r) => r.item.id}
+            start={["based", -1]}
+            pick={(r) => {
+              previous.current = { y: scrollY, focus: document.activeElement as HTMLElement };
+              setOpen(String(r.item.id));
+            }}
+            columns={[
+              { key: "item", label: "Item", cell: (r) => <ItemLabel item={r.item} />, sort: (r) => r.item.name },
+              {
+                key: "trend",
+                label: "Price trend",
+                wide: true,
+                cell: (r) => (r.trade ? <Spark values={data.history.flux[r.item.id] ?? []} /> : null),
+              },
+              { key: "range", label: "Usual range", wide: true, num: true, cell: (r) => (r.trade ? range(r.trade) : null) },
+              {
+                key: "flux",
+                label: "Flux",
+                num: true,
+                cell: (r) => (r.flux === undefined ? <span class="muted">Unpriced</span> : <b>{flux(r.flux)}</b>),
+                sort: (r) => r.flux ?? null,
+              },
+              {
+                key: "based",
+                label: "Source",
+                num: true,
+                cell: (r) =>
+                  r.trade ? (
+                    `${count(r.trade.trades)} trades`
+                  ) : r.flux !== undefined ? (
+                    "Materials"
+                  ) : (
+                    <span class="muted">{data.thin.some((t) => t.id === r.item.id && t.traders > 0) ? "Limited" : "None"}</span>
+                  ),
+                sort: (r) => r.trade?.trades ?? (r.flux === undefined ? null : 0),
+              },
+            ]}
+          />
+        ) : (
+          <p class="muted">No items match these filters.</p>
+        )}
+      </section>
     </div>
   );
 }
 
 function Prices() {
-  const items = useItems();
-  const prices = useData<PriceData>("prices.json");
-  const [query, setQuery] = useState("");
-  const [show, setShow] = useState<"all" | "traded" | "crafted">("all");
-  const [open, setOpen] = useParam("item");
+  const items = useItems(),
+    prices = useData<PriceData>("prices.json");
   return (
     <>
-      <Head title="Prices">Freeport trade prices and crafting costs in flux.</Head>
+      <Head title="Prices" actions={prices.data && <span class="muted">Freeport, last {prices.data.windowDays} days</span>} />
       <div class="stack">
-        <section class="panel">
-          <div class="bar">
-            <Search value={query} onInput={setQuery} label="Find an item" />
-            <Segments label="Items to show" value={show} onChange={setShow} options={[["all", "All"], ["traded", "Traded"], ["crafted", "Crafted"]]} />
-          </div>
-          <Ready<[Item[], PriceData]> need={[items, prices]} what="Prices" bone={<BoneRows rows={14} />}>
-            {(list, data) => {
-              const values = fluxValues(list, data);
-              const trades = new Map(data.prices.map((p) => [p.id, p]));
-              const rows: Row[] = list
-                .filter((i) => i.id !== FLUX && values.has(i.id) && matches(i.name, query))
-                .map((item) => ({ item, flux: values.get(item.id)!, trade: trades.get(item.id) }))
-                .filter((r) => show === "all" || (show === "traded") === Boolean(r.trade));
-              if (!rows.length) return <p class="muted">No item with a price matches this search.</p>;
-              return (
-                <Table
-                  rows={rows}
-                  id={(r) => r.item.id}
-                  start={["based", -1]}
-                  pick={(r) => setOpen(open === String(r.item.id) ? null : String(r.item.id))}
-                  picked={(r) => open === String(r.item.id)}
-                  detail={(r) => <Detail row={r} data={data} byId={items.byId!} />}
-                  columns={[
-                    { key: "item", label: "Item", cell: (r) => <ItemLabel item={r.item} />, sort: (r) => r.item.name },
-                    { key: "flux", label: "Flux each", num: true, cell: (r) => <b>{flux(r.flux)}</b>, sort: (r) => r.flux },
-                    { key: "per", label: "Items for 1 flux", num: true, wide: true, cell: (r) => (r.flux < 1 ? flux(1 / r.flux) : ""), sort: (r) => (r.flux < 1 ? 1 / r.flux : null) },
-                    { key: "range", label: "Usual range", num: true, wide: true, cell: (r) => (r.trade ? range(r.trade) : "") },
-                    { key: "based", label: "Based on", num: true, cell: (r) => (r.trade ? `${count(r.trade.trades)} trades` : <span class="muted">Materials</span>), sort: (r) => r.trade?.trades ?? null },
-                  ]}
-                />
-              );
-            }}
-          </Ready>
-        </section>
-        {items.byId && prices.data && <PriceNotes data={prices.data} byId={items.byId} query={query} show={show} />}
+        <details class="more">
+          <summary>How prices are calculated</summary>
+          {prices.data && (
+            <div class="stack">
+              <p class="note">
+                Of {count(prices.data.exchanges)} two-way exchanges in Freeport, {count(prices.data.trades)} looked like trades.
+                Recent sales for flux carry the most weight. Barter uses the flux value of the other items.
+              </p>
+              <p class="note">
+                The logs do not identify owners. Frequent one-way transfers between two ships reduce their weight. Ephemeral
+                exchanges are excluded. Material costs use crafting recipes.
+              </p>
+              {prices.data.pastError.typical !== null && (
+                <p class="note">
+                  Median error was {percent(prices.data.pastError.typical, 1)} across {prices.data.pastError.cases} comparisons with
+                  sales over the next two weeks.
+                </p>
+              )}
+            </div>
+          )}
+        </details>
+        <Ready<[Item[], PriceData]>
+          need={[items, prices]}
+          what="Prices"
+          bone={
+            <div class="panel">
+              <BoneRows rows={14} />
+            </div>
+          }
+        >
+          {(list, data) => <Market items={list} data={data} byId={items.byId!} />}
+        </Ready>
       </div>
-    </>
-  );
-}
-
-function PriceNotes({ data, byId, query, show }: { data: PriceData; byId: Map<number, Item>; query: string; show: string }) {
-  const missing = data.thin.filter((t) => t.traders > 0 && !canCraft(byId.get(t.id)) && matches(byId.get(t.id)?.name ?? "", query));
-  return (
-    <>
-      {show !== "crafted" && missing.length > 0 && <details class="panel more" open={Boolean(query.trim())}>
-        <summary>Items without a price ({missing.length})</summary>
-        <p class="note" style={{ marginBottom: "12px" }}>These items were traded, but by too few players or at prices that are too far apart.</p>
-        <div class="goods">
-          {missing.map((t) => (
-            <ItemLabel key={t.id} item={byId.get(t.id)} id={t.id} />
-          ))}
-        </div>
-      </details>}
-      <details class="panel more">
-        <summary>How prices are worked out</summary>
-        <div class="stack" style={{ gap: "10px" }}>
-          <p class="note">The game logs every item that moves between two ships, but not why. In the last {data.windowDays} days, {count(data.exchanges)} exchanges in Freeport went both ways. {count(data.trades)} of them look like real trades.</p>
-          <p class="note">An exchange counts as a trade when both sides are worth about the same. Exchanges between ships that often send items one way count for less, because both ships may belong to one player.</p>
-          <p class="note">Trades without flux also count. If 2 cannons go for 100 iron, and iron sells for flux, then the cannon gets a flux price too. Sales for flux count more than other trades, and recent trades count more than old ones.</p>
-          {data.pastError.typical !== null && <p class="note">Across {count(data.pastError.cases)} past comparisons, the median error was {percent(data.pastError.typical, 1)}. Each comparison uses the median flux sale price over the following two weeks.</p>}
-          <p class="note">Items that you can craft show the cost of their materials. The Ephemeral realm is not included.</p>
-        </div>
-      </details>
     </>
   );
 }

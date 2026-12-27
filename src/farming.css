@@ -1,0 +1,358 @@
+.loot-panel {
+  container: loot / inline-size;
+}
+.loot-panel .loot-controls {
+  gap: 10px;
+}
+.loot-panel select {
+  width: auto;
+  max-width: 100%;
+}
+.loot-empty {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 16px;
+}
+.farm-picker {
+  min-width: 0;
+  flex: 1 1 240px;
+  max-width: 340px;
+  position: relative;
+  z-index: 2;
+}
+.farm-picker .button {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  padding: 6px 10px;
+}
+.farm-picker svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.farm-options {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 28%);
+}
+.farm-options input {
+  width: 100%;
+}
+.farm-options ul {
+  position: relative;
+  margin-top: 6px;
+  max-height: min(36dvh, 336px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.farm-options li {
+  padding: 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.farm-options li:hover {
+  background: var(--raised);
+}
+.farm-options li[aria-selected="true"] {
+  color: var(--accent);
+  background: var(--raised);
+}
+.farm-options p {
+  padding: 8px;
+}
+
+.farm-order {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  white-space: nowrap;
+  margin-left: auto;
+}
+.farm-order select {
+  color: var(--text);
+}
+.farm-summary {
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.farm-summary strong {
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.farm-stat .bone {
+  display: inline-block;
+  vertical-align: middle;
+}
+.farm-chart ol {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+}
+.loot-panel li + li:not([role="option"]) {
+  border-top: 1px solid var(--raised);
+}
+.farm-row,
+.drop-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 114px minmax(155px, 1.5fr);
+  gap: 6px 18px;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px 23px 9px 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-decoration: none;
+  line-height: 1.35;
+  user-select: text;
+}
+.farm-per-bot .farm-row {
+  grid-template-columns: minmax(150px, 1fr) 114px 92px minmax(155px, 1.5fr);
+}
+.drop-row {
+  grid-template-columns: minmax(165px, 1.2fr) 72px minmax(140px, 1fr);
+}
+:is(.farm-row, .drop-row) > :first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.loot-panel .loot-head {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  min-height: 38px;
+}
+.loot-panel .loot-head h2 {
+  font-size: 16px;
+  color: var(--text);
+}
+.drop-source + .drop-source {
+  margin-top: 18px;
+}
+.drop-source h3 {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 12px 0 2px;
+}
+.drop-source > p {
+  padding: 12px 0;
+}
+.drop-notes {
+  margin-top: 14px;
+}
+.loot-value {
+  display: grid;
+  grid-template-columns: 1fr 72px;
+  gap: 12px;
+  align-items: center;
+  font-weight: 500;
+}
+.loot-track {
+  height: 7px;
+  border-radius: 3px;
+  background: var(--raised);
+}
+.loot-track i {
+  min-width: 2px;
+  display: block;
+  background: color-mix(in srgb, var(--accent) 82%, var(--panel));
+  height: 100%;
+  border-radius: 3px;
+}
+.drop-row:has(.item.muted) .loot-track i {
+  background: var(--muted);
+}
+.loot-panel a:is(.farm-row, .drop-row) {
+  border-radius: 5px;
+  text-decoration: none;
+}
+.loot-panel a:is(.farm-row, .drop-row):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--raised) 70%, var(--panel));
+}
+.loot-panel a:is(.farm-row, .drop-row):is(:hover, :focus-visible) > :first-child {
+  color: var(--accent);
+}
+.loot-panel a:is(.farm-row, .drop-row) > span:last-child {
+  position: absolute;
+  right: 0;
+  color: var(--muted);
+}
+.loot-panel a:is(.farm-row, .drop-row) svg {
+  width: 16px;
+  height: 16px;
+}
+.farm-source small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+:is(.farm-stat, .loot-value, .drop-row) small {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+@container loot (max-width: 620px) {
+  .farm-row,
+  .farm-per-bot .farm-row {
+    grid-template-columns: 1fr 92px;
+    gap: 6px 12px;
+    padding-block: 12px;
+    font-size: 14px;
+  }
+  .farm-per-bot .farm-row {
+    grid-template-columns: 1fr 92px 68px;
+  }
+  .farm-row.loot-head {
+    display: none;
+  }
+  .farm-row .loot-value {
+    grid-column: 1 / -1;
+  }
+  .farm-stat small,
+  .farm-row .loot-value small {
+    display: block;
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .farm-row .loot-value {
+    grid-template-columns: 1fr 154px;
+  }
+  .farm-row .loot-value small {
+    display: inline;
+    margin-right: 6px;
+  }
+  .farm-summary {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+}
+@container loot (min-width: 481px) and (max-width: 684px) {
+  .loot-controls .farm-picker {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+@container loot (max-width: 480px) {
+  .loot-controls .farm-picker,
+  .loot-controls .search,
+  .loot-controls > select {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .loot-controls .segments {
+    flex: 1;
+    width: auto;
+  }
+  .farm-order span {
+    display: none;
+  }
+  .farm-order select {
+    padding-inline: 6px;
+    font-size: 14px;
+    min-height: 40px;
+  }
+  .loot-panel .loot-controls {
+    gap: 8px;
+  }
+  .farm-summary p {
+    font-size: 13px;
+  }
+  .drop-row {
+    grid-template-columns: minmax(0, 1fr) 58px 58px;
+    gap: 6px;
+    font-size: 14px;
+    padding-right: 22px;
+  }
+  .drop-row .item {
+    gap: 6px;
+  }
+  .drop-row .loot-value {
+    display: contents;
+  }
+  .drop-row .loot-track {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    height: 4px;
+  }
+  .drop-row .loot-value > span:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .loot-panel a.drop-row > span:last-child {
+    right: 0;
+  }
+  .loot-panel .drop-row.loot-head {
+    font-size: 12px;
+  }
+  .loot-panel .drop-row.loot-head h2 {
+    font-size: 14px;
+  }
+}
+@container loot (max-width: 360px) {
+  .farm-row,
+  .farm-per-bot .farm-row {
+    grid-template-columns: 1fr auto;
+  }
+  .farm-per-bot .farm-source {
+    grid-column: 1 / -1;
+  }
+  .farm-chart:not(.farm-per-bot) .farm-stat {
+    text-align: right;
+  }
+  .farm-source small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .farm-stat {
+    text-align: left;
+  }
+  .farm-stat + .farm-stat {
+    text-align: right;
+  }
+  .farm-stat small {
+    display: inline;
+    margin-right: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .farm-options {
+    animation: appear 130ms ease-out;
+  }
+  .loot-track i {
+    transition: width 190ms ease-out;
+    animation: fill-track 190ms ease-out;
+  }
+  :is(.farm-row, .drop-row),
+  .farm-options li {
+    transition:
+      color 140ms,
+      background-color 140ms;
+  }
+}

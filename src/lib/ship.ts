@@ -1,21 +1,14 @@
 /**
- * Ship math. Sources:
- * - Shields: https://drednot.io/c/guides/t/new-shield-system and the July 22, 2024 and February 1, 2026 updates.
- * - Cannons and ammo: the July 17 and 22, 2024, June 16, 2025, and June 1 and 8, 2026 updates.
- * - Thrust and the damage of ScatterShot, Flak, Punch and Yank: measured for the first version of
- *   this site in July 2024. The game does not publish them.
+ * https://drednot.io/c/guides/t/new-shield-system
+ * https://drednot.io/changelog.html (July 2024, June 2025, February and June 2026).
+ * The later balance notes supersede the guide's original per-generator puzzles.
  */
-
-// Shields
 const BASE_HEALTH = 5000;
 export const HEALTH_CAP = 50_000;
 const TANK = 1000;
 const LEAK = 0.01;
-const PASSIVE_REGEN = 100;
 const HP_PER = { cores: 5000, boosters: 500 };
-const MATRIX_BONUS = 0.25;
 export const MAX_MATRIX = 4;
-const MAX_BONUS = 1.5;
 
 export interface Battery {
   generators: number;
@@ -23,138 +16,161 @@ export interface Battery {
 }
 export interface ShieldInput {
   batteries: Battery[];
-  /** Only one battery is active at a time, and the crew rotates between them. */
-  swap: boolean;
-  /** Solved matrix puzzles that are still running. */
+  /** Omit to power all banks. Otherwise this is the index with its projector switched on. */
+  active?: number;
   matrix: number;
   fuel: keyof typeof HP_PER;
-  /** Share of the maximum generator output in use, 0 to 1. */
   load: number;
+  safe?: boolean;
+  warp?: boolean;
 }
-
-export function shields({ batteries, swap, matrix, fuel, load }: ShieldInput) {
+export function shields({ batteries, active, matrix, fuel, load, safe, warp }: ShieldInput) {
   const generators = batteries.reduce((n, b) => n + b.generators, 0);
   const tanks = batteries.reduce((n, b) => n + b.tanks, 0);
-  const active = swap && batteries.length > 1 ? 1 / batteries.length : 1;
-  const puzzles = MATRIX_BONUS * Math.min(matrix, MAX_MATRIX);
-  // Generators on a passive battery get +100%.
-  const efficiency = 1 + active * Math.min(MAX_BONUS, puzzles) + (1 - active) * Math.min(MAX_BONUS, 1 + puzzles);
-  const output = (generators * 100 * efficiency) / (0.1 * generators + 0.9);
-  const usable = tanks * TANK * active;
-  const leak = usable * LEAK;
-  const filling = output + PASSIVE_REGEN;
-  const refill = filling > leak ? -Math.log(1 - leak / filling) / (LEAK * active) : null;
+  const usableGenerators = batteries.reduce((n, b) => n + (b.tanks ? b.generators : 0), 0);
+  const puzzles = Math.min(matrix, MAX_MATRIX, usableGenerators);
+  const perGenerator = (100 / (0.9 + 0.1 * generators)) * load * (warp ? 0.75 : 1);
+  let projected = 0,
+    activeOutput = 0,
+    reserveOutput = 0;
+  batteries.forEach((b, i) => {
+    if (!b.tanks) return;
+    const on = active === undefined || active === i;
+    const multiplier = 1 + Math.min(1.5, 0.25 * puzzles + (on ? 0 : 1));
+    const rate = perGenerator * b.generators * multiplier;
+    if (on) {
+      projected += b.tanks;
+      activeOutput += rate;
+    } else reserveOutput += rate;
+  });
+  const health = Math.min(HEALTH_CAP, BASE_HEALTH + projected * TANK);
+  const capacity = health - BASE_HEALTH;
+  const leak = capacity * LEAK;
+  const passive = safe ? 1000 : 100;
+  const filling = activeOutput + passive;
+  // Continuous approximation of dHP/dt = filling - 0.01 * HP. Banks cannot
+  // share generators, so a combined refill time would misrepresent their rates.
+  const banksOn = batteries.filter((b, i) => b.tanks && (active === undefined || active === i)).length;
+  const refill = !capacity ? 0 : banksOn > 1 || filling <= leak ? null : -Math.log1p(-leak / filling) / LEAK;
+  const output = activeOutput + reserveOutput;
   return {
     generators,
+    usableGenerators,
     tanks,
-    health: Math.min(HEALTH_CAP, BASE_HEALTH + usable),
-    overCap: BASE_HEALTH + usable > HEALTH_CAP,
-    efficiency,
+    health,
+    overCap: BASE_HEALTH + projected * TANK > HEALTH_CAP,
+    projected,
+    activeOutput,
+    reserveOutput,
     output,
     leak,
-    regen: Math.max(0, filling - leak),
-    /** Seconds to fill every tank from empty. Null when the leak is larger than the output. */
-    refill: tanks === 0 ? 0 : refill,
-    fuelPerMinute: (output * load * 60) / HP_PER[fuel],
-    /** The ship regenerates some health without fuel, and that pays for the first part of the leak. */
-    idleFuelPerMinute: (Math.min(output, Math.max(0, leak - PASSIVE_REGEN)) * 60) / HP_PER[fuel],
-    /** Generators use 8 blocks and tanks 4. One third more is needed for access. */
-    blocks: ((generators * 8 + tanks * 4) * 4) / 3,
+    passive,
+    refill,
+    banksOn,
+    regen: filling - leak,
+    fuelPerMinute: (output * 60) / HP_PER[fuel],
+    idleFuelPerMinute: (Math.min(activeOutput, Math.max(0, leak - passive)) * 60) / HP_PER[fuel],
+    blocks: generators * 8 + tanks * 4,
   };
 }
 
-// Hull
 export const MAX_SIZE = 78;
 export type Unit = "blocks" | "cannons" | "world";
-export const toUnit = (blocks: number, unit: Unit) => (unit === "blocks" ? blocks : unit === "cannons" ? blocks / 3 : (blocks + 2) / 8);
+export const toUnit = (blocks: number, unit: Unit) =>
+  unit === "blocks" ? blocks : unit === "cannons" ? blocks / 3 : (blocks + 2) / 8;
 export const fromUnit = (n: number, unit: Unit) =>
   Math.max(0, Math.min(MAX_SIZE, Math.round(unit === "blocks" ? n : unit === "cannons" ? n * 3 : n * 8 - 2)));
 
-const SPEED_CAP = 60;
-export function speed(width: number, height: number, thrusters: number) {
-  const mass = Math.sqrt((width + 2) * (height + 2)) * 2;
-  return Math.floor((20 + 0.4 * (thrusters * 750 + 1125)) / mass);
-}
 export function hull(width: number, height: number, thrusters: number) {
-  const slots = Math.floor(width / 3) * 2 + Math.floor(height / 3) * 2;
-  let needed = 0;
-  while (needed < slots && speed(width, height, needed) < SPEED_CAP) needed++;
-  return {
-    slots,
-    thrustersForTopSpeed: speed(width, height, needed) >= SPEED_CAP ? needed : null,
-    speedShare: Math.min(1, speed(width, height, thrusters) / SPEED_CAP),
-    cannonSlots: Math.max(0, slots - thrusters),
-  };
+  const slots = width > 0 && height > 0 ? Math.floor(width / 3) * 2 + Math.floor(height / 3) * 2 : 0;
+  return { slots, cannonSlots: Math.max(0, slots - thrusters) };
 }
 
-// Weapons
-export interface Cannon {
-  name: string;
-  /** Shots per second. */
-  rate: number;
-  /** Chance that a shot uses no ammo. */
-  saves: number;
-  note?: string;
+/** Starter thrusters use no fuel. Only apply a measured rate to powered thrusters. */
+export function thrusterFuel(powered: number, minutes: number, secondsPerFuel: number) {
+  return powered === 0 || minutes === 0 ? 0 : secondsPerFuel > 0 ? powered * Math.ceil((minutes * 60) / secondsPerFuel) : null;
 }
+
 export const CANNONS = {
   cannon: { name: "Cannon", rate: 1 / 1.5, saves: 0 },
-  acute: { name: "Acute Cannon", rate: 1, saves: 0, note: "Aims only 30 degrees to each side." },
-  obtuse: { name: "Obtuse Cannon", rate: 1 / 2, saves: 2 / 3, note: "Two of three shots use no ammo." },
-  machine: { name: "Machine Cannon", rate: 2, saves: 0, note: "At full spin, which takes 30 seconds. It damages itself without cooling cells." },
-} satisfies Record<string, Cannon>;
+  acute: { name: "Acute Cannon", rate: 1, saves: 0 },
+  obtuse: { name: "Obtuse Cannon", rate: 1 / 2, saves: 2 / 3 },
+  machine: { name: "Machine Cannon", rate: 2, saves: 0 },
+  burst: { name: "Burst Cannon", rate: null, saves: 0 },
+};
 export type CannonId = keyof typeof CANNONS;
-
-export interface Ammo {
-  name: string;
-  /** Damage for the worst and best hit. No minimum when single pellets can miss. */
-  min?: number;
-  max: number;
-  note?: string;
-}
 export const AMMO = {
-  standard: { name: "Standard", min: 200, max: 200 },
-  scatter: { name: "ScatterShot", max: 300, note: "Maximum when every pellet hits." },
-  flak: { name: "Flak", min: 150, max: 300, note: "Minimum before it splits, maximum after." },
-  sniper: { name: "Sniper", min: 150, max: 300, note: "Maximum after a bounce." },
-  slug: { name: "Slug", min: 200, max: 400, note: "Gains damage as it falls." },
-  punch: { name: "Punch", min: 75, max: 75 },
-  yank: { name: "Yank", min: 75, max: 75 },
-  betaScatter: { name: "Beta ScatterShot", max: 300, note: "Maximum when every pellet hits. Slows the target." },
-  betaFlak: { name: "Beta Flak", min: 75, max: 300, note: "Half damage within 2 overworld blocks." },
-  betaSniper: { name: "Beta Sniper", min: 75, max: 400, note: "Gains damage with distance, and 50 for each of two bounces. Half damage within 2 overworld blocks." },
-  betaSlug: { name: "Beta Slug", min: 125, max: 250, note: "Half damage within 2 overworld blocks." },
-} satisfies Record<string, Ammo>;
+  standard: { name: "Standard", id: 150 },
+  slug: { name: "Slug", id: 156 },
+  sniper: { name: "Sniper", id: 153 },
+  scatter: { name: "ScatterShot", id: 151 },
+  flak: { name: "Flak", id: 152 },
+  punch: { name: "Punch", id: 154 },
+  yank: { name: "Yank", id: 155 },
+  betaSniper: { name: "Beta Sniper", id: 402 },
+  betaSlug: { name: "Beta Slug", id: 405 },
+  betaScatter: { name: "Beta ScatterShot", id: 400 },
+  betaFlak: { name: "Beta Flak", id: 401 },
+};
 export type AmmoId = keyof typeof AMMO;
-
-/** Rounds up, but ignores floating point noise, so 1400.0000000000002 stays 1400. */
-const up = (n: number) => Math.max(0, Math.ceil(n - 1e-6));
-
-const LOADER_SECONDS = 1.5;
-/** One fabricator makes 4 shots each second from 1 iron and 1 explosives. */
-const AMMO_PER_CRAFT = 4;
-
-export interface WeaponInput {
-  cannon: CannonId;
+export interface Hit {
   ammo: AmmoId;
+  close?: boolean;
+  bounces?: number;
+  /** Observed damage before any selected bounce or arming modifier. */
+  measured?: number;
+}
+export function damage({ ammo, close, bounces = 0, measured }: Hit) {
+  switch (ammo) {
+    case "standard":
+      return [200, 200] as const;
+    case "slug":
+      return [200, 400] as const;
+    case "betaSlug":
+      return close ? ([125, 125] as const) : ([250, 250] as const);
+    case "betaSniper": {
+      // The published range is exponential in flight time. No curve or time
+      // constant is published, so show bounds, including the arming penalty.
+      if (close) return [75, 150] as const;
+      const bonus = 50 * Math.min(2, bounces);
+      return [150 + bonus, 300 + bonus] as const;
+    }
+    default: {
+      if (!measured) return null;
+      let hit = measured;
+      if (ammo === "sniper" && bounces > 0) hit += 150;
+      if (ammo === "betaFlak" && close) hit /= 2;
+      return [hit, hit] as const;
+    }
+  }
+}
+export const SPIN = { start: 1 / 3, ten: 1, full: 2 };
+export interface WeaponInput extends Hit {
+  cannon: CannonId;
+  spin?: keyof typeof SPIN;
+  burstRate?: number;
   count: number;
-  /** Share of the cannons that can aim at the target, 0 to 1. */
   aiming: number;
-  /** Share of the time spent firing, 0 to 1. */
   firing: number;
   minutes: number;
+  warp?: boolean;
 }
-export function weapons({ cannon, ammo, count, aiming, firing, minutes }: WeaponInput) {
-  const gun: Cannon = CANNONS[cannon];
-  const shot: Ammo = AMMO[ammo];
-  const shots = count * aiming * gun.rate;
-  const used = shots * (1 - gun.saves) * firing;
-  const total = up(used * minutes * 60);
+const up = (n: number) => Math.max(0, Math.ceil(n - 1e-6));
+export function weapons(input: WeaponInput) {
+  const { cannon, count, aiming, firing, minutes, spin = "full", warp, burstRate } = input;
+  const gun = CANNONS[cannon];
+  const base = cannon === "machine" ? SPIN[spin] : (gun.rate ?? (burstRate || null));
+  const rate = base === null ? null : base * (warp ? 0.5 : 1);
+  const hits = damage(input);
+  const shots = !count || !aiming || !firing ? 0 : rate === null ? null : count * aiming * rate * firing;
+  const used = shots === null ? null : shots * (1 - gun.saves);
+  const dps = shots === 0 ? { min: 0, max: 0 } : shots === null || !hits ? null : { min: shots * hits[0], max: shots * hits[1] };
   return {
-    dps: { min: shot.min === undefined ? null : shots * shot.min, max: shots * shot.max },
-    ammo: total,
-    iron: up(total / AMMO_PER_CRAFT),
-    explosives: up(total / AMMO_PER_CRAFT),
-    fabricators: up(used / AMMO_PER_CRAFT),
-    loadersPerCannon: Math.max(1, up(gun.rate * (1 - gun.saves) * LOADER_SECONDS)),
+    dps,
+    shots,
+    rate,
+    ammo: minutes === 0 ? 0 : used === null ? null : up(used * minutes * 60),
+    roundsPerSecond: used,
+    loadersPerCannon: shots === 0 ? 0 : rate === null ? null : up(rate * (1 - gun.saves) * 1.5),
   };
 }

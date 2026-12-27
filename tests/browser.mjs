@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+const server = await preview({ preview: { host: "127.0.0.1", port: 0, open: false } });
+const base = server.resolvedUrls.local[0];
+const errors = [];
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--mute-audio", "--disable-gpu"] });
+  const page = await browser.newPage({ baseURL: base });
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", (err) => errors.push(err.message));
+  await page.route("**/*", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+  const el = (selector) => page.locator(selector);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const select = (name) => page.getByRole("radio", { name, exact: true }).check();
+  const ready = async () => {
+    await el("main h1").first().waitFor();
+    await page.waitForFunction(() => !document.querySelector("main .bone"));
+    await page.evaluate(() => document.fonts.ready);
+  };
+  const visit = async (path) => {
+    await page.goto(path);
+    await ready();
+  };
+  async function layout() {
+    const clipped = await page.evaluate(() =>
+      [
+        document.documentElement,
+        ...document.querySelectorAll(".scroll,.panel,.chart,.segments,.summary,.head,.readout,.farm-chart,.drop-results,td"),
+      ]
+        .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
+        .map((e) => [e.className || e.tagName, e.scrollWidth - e.clientWidth]),
+    );
+    assert.deepEqual(clipped, [], page.url() + " " + JSON.stringify(clipped));
+  }
+
+  for (const width of [320, 390, 768, 960, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of [
+      "/",
+      "calculator/",
+      "blueprint/",
+      "economy/",
+      "weapons/",
+      "prices/",
+      "farming/",
+      "drops/",
+      "ships/",
+      "resources/",
+      "changelog/",
+      "privacyPolicy.html",
+    ]) {
+      await visit(path);
+      assert.equal(await el("main [role=alert]").count(), 0, path);
+      await layout();
+      if (path === "weapons/") {
+        await select("Both");
+        await layout();
+      }
+    }
+    console.log("Layout passed at", width);
+  }
+
+  const touch = await browser.newPage({
+    baseURL: base,
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  await touch.goto("economy/");
+  const chart = touch.locator(".chart");
+  await chart.waitFor();
+  const bounds = await chart.boundingBox();
+  const end = await chart.getAttribute("aria-valuemax");
+  await touch.touchscreen.tap(bounds.x + 80, bounds.y + 100);
+  await touch.waitForFunction((last) => document.querySelector(".chart")?.getAttribute("aria-valuenow") !== last, end);
+  assert.equal(await touch.locator("main").evaluate((e) => getComputedStyle(e).animationName), "none");
+  await touch.close();
+  console.log("Touch and reduced motion passed");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await visit("calculator/");
+  await button("Menu").click();
+  await button("Close menu").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "open-menu");
+  await page.getByLabel("Width", { exact: true }).fill("0");
+  assert.match(await el(".summary").innerText(), /N\/A/);
+  await button("Reset").click();
+  await select("Weapons");
+  const fire = page.getByLabel(/Time spent firing/);
+  await fire.press("Home");
+  assert.equal(await el(".summary dd").last().innerText(), "0");
+  await fire.press("End");
+  await el(".settings select").last().selectOption("betaSniper");
+  await page.getByLabel("Bounces").fill("2");
+  assert.equal(await el(".summary dd").last().innerText(), "2,333 to 3,733");
+  await page.getByLabel(/within 2 world/).check();
+  assert.equal(await el(".summary dd").last().innerText(), "700 to 1,400");
+  await layout();
+  await select("Shields");
+  await button("Add battery").click();
+  await page.getByLabel("Tanks 2").fill("4");
+  await page.getByLabel("Active projectors").selectOption("1");
+  assert.equal(await el(".summary dd").nth(1).innerText(), "9,000");
+  await page.getByLabel(/Generator use/).press("Home");
+  assert.match(await el("#supplies").innerText(), /Shield Core\s*0/);
+  await layout();
+  console.log("Ship controls passed");
+
+  await visit("economy/?items=1,1,5,99999999");
+  await el(".chart").waitFor();
+  assert.equal(await el(".trace").count(), 2);
+  const last = Number(await el(".chart").getAttribute("aria-valuemax"));
+  await el(".chart").press("ArrowLeft");
+  assert.equal(Number(await el(".chart").getAttribute("aria-valuenow")), last - 1);
+  await el(".chart").press("Home");
+  assert.equal(await el(".chart").getAttribute("aria-valuenow"), "1");
+  await button("Remove Iron").click();
+  await ready();
+  assert.equal(await el(".trace").count(), 1);
+  await visit("economy/?items=1,2,4,5,6,226");
+  await el(".chart").waitFor();
+  assert.equal(await el(".trace").count(), 6);
+  assert.ok(await el("tbody button:disabled").count());
+  await page.getByLabel("Log scale").check();
+  await layout();
+  await button("Clear all").click();
+  await el(".plot-empty").waitFor();
+  assert.equal(await el("tbody button:disabled").count(), 0);
+  await visit("weapons/?lines=Standard%20Ammo");
+  assert.equal(await el(".trace").count(), 1);
+  await select("Both");
+  assert.ok((await el(".trace").count()) > 1);
+  await select("Ammo");
+  assert.equal(await el(".trace").count(), 1);
+  await select("Shots per day");
+  await layout();
+  console.log("Chart controls passed");
+
+  await visit("prices/");
+  await page.getByRole("searchbox").fill("Explosives");
+  await el("tbody tr").first().waitFor();
+  assert.doesNotMatch(await el("main").innerText(), /No items match/);
+  await el("tbody tr").first().locator("td").last().click();
+  await button("All prices").waitFor();
+  assert.match(page.url(), /item=/);
+  await page.goBack();
+  assert.equal(await page.getByRole("searchbox").inputValue(), "Explosives");
+  await page.getByRole("searchbox").fill("impossible item xyz");
+  assert.match(await el("main").innerText(), /No items match/);
+  await visit("prices/?item=1");
+  await el(".converter").waitFor();
+  assert.ok((await el(".panel h2").first().boundingBox()).y < 350);
+  await page.getByLabel("Item quantity").fill("50");
+  assert.match(await el("output").innerText(), /flux/);
+  await layout();
+  console.log("Price drill down passed");
+
+  await visit("farming/");
+  await el("[aria-haspopup=listbox]").click();
+  await page.getByRole("combobox", { name: "Find an item" }).fill("iron");
+  await page.keyboard.press("Enter");
+  await el(".farm-chart").waitFor();
+  assert.match(page.url(), /item=1(&|$)/);
+  await select("Zones");
+  await layout();
+  await visit("drops/");
+  await page.getByRole("searchbox").fill("no such bot xyz");
+  await button("Clear filters").click();
+  await el(".drop-results").waitFor();
+  await visit("ships/");
+  const code = await el(".ship-results code").first().textContent();
+  await page.getByRole("searchbox").fill(code);
+  await page.getByRole("searchbox").press("Enter");
+  await el(".ship-details").waitFor();
+  await select("Activity");
+  await layout();
+  await page.goBack();
+  await el(".ship-results").waitFor();
+  assert.equal(await page.getByRole("searchbox").inputValue(), code);
+  console.log("Farming, drops and ship history passed");
+
+  const prices = "**/data/prices.json";
+  await page.route(prices, (r) => r.abort());
+  await visit("blueprint/");
+  await button("Load example").click();
+  await el("main table").first().waitFor();
+  assert.match(await el("main").innerText(), /3 flux/);
+  await page.unroute(prices);
+  await button("Try again").click();
+  await ready();
+  assert.equal(await el("[role=alert]").count(), 0);
+  await layout();
+  await button("Clear").click();
+  await el("textarea").fill("bad blueprint");
+  await el("textarea[aria-invalid=true]").waitFor();
+  assert.equal(await el("main table").count(), 0);
+  const catalog = "**/data/items.json";
+  await page.route(catalog, (r) => r.fulfill({ json: null }));
+  await page.goto("economy/");
+  await el("[role=alert]").first().waitFor();
+  await page.unroute(catalog);
+  await button("Try again").first().click();
+  await el(".chart").waitFor();
+  await ready();
+  assert.equal(await el("[role=alert]").count(), 0);
+  assert.deepEqual(errors, []);
+  console.log("Blueprint, retry and runtime checks passed");
+} finally {
+  await browser?.close();
+  await server.close();
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Item } from "../lib/types.ts";
 
 const cache = new Map<string, Promise<unknown>>();
@@ -8,7 +8,10 @@ export function load<T>(path: string): Promise<T> {
   if (!request) {
     request = fetch(`/data/${path}`).then((res) => {
       if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<T>;
+      return res.json().then((data: T) => {
+        if (data == null) throw new Error("Missing data");
+        return data;
+      });
     });
     request.catch(() => cache.delete(path));
     cache.set(path, request);
@@ -22,9 +25,13 @@ export interface Loaded<T> {
   retry: () => void;
 }
 
-/** Loads one or more data files. A null path waits. Old data stays while a new path loads. */
+/** Loads one or more data files. A null path waits. Only return data for the requested path. */
 export function useData<T>(path: string | null): Loaded<T> {
-  const [state, setState] = useState<{ path: string | null; data: T | null; failed: boolean }>({ path: null, data: null, failed: false });
+  const [state, setState] = useState<{ path: string | null; data: T | null; failed: boolean }>({
+    path: null,
+    data: null,
+    failed: false,
+  });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!path) return;
@@ -36,7 +43,7 @@ export function useData<T>(path: string | null): Loaded<T> {
     return () => void (current = false);
   }, [path, attempt]);
   return {
-    data: state.data,
+    data: state.path === path ? state.data : null,
     failed: state.failed && state.path === path,
     retry: () => {
       setState((s) => ({ ...s, failed: false }));
@@ -47,26 +54,35 @@ export function useData<T>(path: string | null): Loaded<T> {
 
 export function useItems() {
   const items = useData<Item[]>("items.json");
-  return { ...items, byId: items.data && new Map(items.data.map((i) => [i.id, i])) };
+  const byId = useMemo(() => items.data && new Map(items.data.map((i) => [i.id, i])), [items.data]);
+  return { ...items, byId };
 }
 
 /** Keeps one value in the address bar, so that a page can be shared and the back button works. */
-export function useParam(name: string): [string | null, (value: string | null) => void] {
-  const read = () => new URLSearchParams(location.search).get(name);
-  const [value, setValue] = useState(read);
+export function useParam(name: string, replace = false): [string | null, (value: string | null) => void] {
+  // Read from the current URL on every render. The parameter name itself
+  // can change when switching between comparison groups.
+  const [, refresh] = useState(0);
+  const sync = () => refresh((n) => n + 1);
   useEffect(() => {
-    const sync = () => setValue(read());
     addEventListener("popstate", sync);
     return () => removeEventListener("popstate", sync);
   }, []);
   return [
-    value,
+    new URLSearchParams(location.search).get(name),
     (next) => {
       const url = new URL(location.href);
       if (next === null) url.searchParams.delete(name);
       else url.searchParams.set(name, next);
-      history.pushState(null, "", url);
-      setValue(next);
+      if (url.href === location.href) return;
+      if (replace) history.replaceState(history.state, "", url);
+      else history.pushState(null, "", url);
+      sync();
     },
   ];
+}
+
+export function useOption<T extends string>(name: string, choices: readonly T[], initial: T): [T, (v: T) => void] {
+  const [raw, write] = useParam(name, true);
+  return [choices.find((v) => v === raw) ?? initial, write];
 }

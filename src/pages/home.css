@@ -1,0 +1,123 @@
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+  gap: 16px;
+}
+.overview small,
+.leaderboard > div {
+  font-size: 12px;
+  color: var(--muted);
+}
+.section-link {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--text);
+}
+.section-link:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+.section-link svg {
+  color: var(--muted);
+  width: 16px;
+}
+.activity > .spread {
+  margin-bottom: 14px;
+}
+.activity .readout {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 12px;
+}
+.activity .trace > :not(b) {
+  display: none;
+}
+.activity .trace b {
+  font-size: 26px;
+  letter-spacing: -0.7px;
+  min-width: 0;
+}
+.ranking,
+.leaderboard {
+  margin-top: 12px;
+}
+.ranking a,
+.leaderboard a {
+  display: block;
+  color: inherit;
+  border-radius: 5px;
+  padding: 8px 0;
+}
+.ranking a:hover,
+.leaderboard a:hover {
+  background: var(--raised);
+  text-decoration: none;
+  box-shadow:
+    6px 0 var(--raised),
+    -6px 0 var(--raised);
+}
+.ranking .meter {
+  margin-top: 7px;
+  height: 4px;
+}
+.ranking .spread {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.leaderboard > a,
+.leaderboard > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  border-bottom: 1px solid #28342e;
+  min-height: 45px;
+}
+.leaderboard > div {
+  min-height: 32px;
+}
+.leaderboard > a:last-child {
+  border: 0;
+}
+.market > a,
+.market > div {
+  grid-template-columns: minmax(0, 1fr) 60px 112px 85px;
+  text-align: right;
+}
+.market > :is(div, a) > :first-child {
+  text-align: left;
+}
+.market .spark {
+  margin-left: auto;
+}
+@media (max-width: 1090px) {
+  .market > a,
+  .market > div {
+    grid-template-columns: minmax(0, 1fr) 53px 78px;
+  }
+  .market > :is(div, a) > :nth-child(3) {
+    display: none;
+  }
+}
+@media (max-width: 825px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overview .panel:nth-child(3) {
+    grid-row: 2;
+  }
+}
+@media (max-width: 480px) {
+  .activity .segments {
+    width: 100%;
+  }
+  .activity .readout {
+    display: flex;
+  }
+  .market > a,
+  .market > div {
+    grid-template-columns: minmax(0, 1fr) 44px 64px;
+  }
+}

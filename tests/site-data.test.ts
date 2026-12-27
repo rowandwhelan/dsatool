@@ -18,7 +18,8 @@ describe("farming", () => {
   });
   it("averages drops per kill and applies the zone tier", () => {
     const drops: DropTable[] = [{ bot: "Red Sniper", scope: "bot", tables: [[{ chance: 0.5, count: 64, item: "Explosives" }], [{ chance: 1, count: 4, item: "Explosives" }]] }];
-    expect(perKill(drops, "Red Sniper", "Falcon", "Explosives")).toBe(36);
+    expect(perKill(drops, "Red Sniper", "Sparrow I", "Explosives")).toBe(36);
+    expect(perKill(drops, "Red Sniper", "Falcon", "Explosives")).toBe(72);
     expect(perKill(drops, "Red Sniper", "Sparrow III", "Explosives")).toBe(108);
     expect(perKill(drops, "bot - zombie", "Vulture", "Explosives")).toBeNull();
   });
@@ -39,5 +40,6 @@ it("formats numbers and names", () => {
   expect([compact(9999), compact(1234567), flux(0.04216), flux(18534), flux(3.166), flux(1.1)]).toEqual(["9,999", "1.23M", "0.0422", "18,500", "3.17", "1.10"]);
   expect([change(110, 100), change(95, 100), change(5, null), change(5, 0)]).toEqual(["+10%", "\u22125.0%", null, null]);
   expect([itemName("Cannon (Packaged)"), itemName("Fabricator (Munitions, Packaged)")]).toEqual(["Cannon", "Fabricator (Munitions)"]);
+  expect(matches("\u03b2 ScatterShot Ammo", "beta scatter")).toBe(true);
   expect([matches("Shield Core", "core sh"), matches("Iron", "")]).toEqual([true, true]);
 });

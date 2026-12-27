@@ -108,7 +108,9 @@ const days = Object.keys(summaries).sort();
 log(`${newDays.length} new summaries, ${days.length} in total`);
 
 await write("meta.json", { latest, firstDay: days[0]!, activeShips: summaries[latest]!.count_ships } satisfies Meta);
-await write("economy/days.json", days);
+// The date in a dump URL is midnight after the reported day of activity.
+await write("economy/days.json", days.map(day=>addDays(day,-1)));
+await write("economy/ships.json", days.map((day) => summaries[day]!.count_ships));
 const average = (id: number, from: number, to: number) => {
   const span = days.filter((d) => daysBetween(d, latest) >= from && daysBetween(d, latest) < to);
   return span.length < (to - from) / 2 ? null : span.reduce((n, d) => n + (summaries[d]!.items_held[id] ?? 0), 0) / span.length;

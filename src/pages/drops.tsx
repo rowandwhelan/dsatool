@@ -1,50 +1,137 @@
-import { useState } from "preact/hooks";
-import { mount, Bone, Head, ItemLabel, Ready, Search } from "../ui/parts.tsx";
-import { useData, useItems } from "../ui/data.ts";
-import type { DropTable, Item } from "../lib/types.ts";
-import { matches } from "../lib/format.ts";
+import next from "lucide-static/icons/chevron-right.svg?raw";
+import { mount, Bone, BoneRows, Failed, Head, Icon, ItemLabel, Ready, Search } from "../ui/parts.tsx";
+import { useData, useItems, useParam } from "../ui/data.ts";
+import type { DropTable } from "../lib/types.ts";
+import { count, itemName, percent } from "../lib/format.ts";
+import { filterDrops } from "../lib/farming.ts";
+import "../farming.css";
 
 function Drops() {
   const items = useItems();
   const drops = useData<DropTable[]>("drops.json");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useParam("q", true);
+  const [selected, setSelected] = useParam("bot");
+  const byName = new Map(items.data?.map((i) => [i.name, i]));
   return (
     <>
-      <Head title="Drops">What each bot drops. A bot drops one entry from each of its lists.</Head>
-      <div class="bar">
-        <Search value={query} onInput={setQuery} label="Find a bot or item" />
-      </div>
-      <Ready<[Item[], DropTable[]]> need={[items, drops]} what="Drop rates" bone={<div class="cards">{Array.from({ length: 6 }, (_, i) => <Bone key={i} height={230} />)}</div>}>
-        {(list, all) => {
-          const byName = new Map(list.map((i) => [i.name, i]));
-          const found = all.filter((b) => matches(b.bot, query) || b.tables.flat().some((d) => d.item && matches(d.item, query)));
-          if (!found.length) return <p class="muted">No bot or item matches this search.</p>;
-          return (
-            <div class="cards">
-              {found.map((b) => (
-                <section class="panel" key={b.bot}>
-                  <h2>{b.scope === "zone" ? `Any bot in ${b.bot} zones` : b.bot}</h2>
-                  {b.tables.length === 0 && <p class="muted">Drops nothing.</p>}
-                  {b.tables.map((table, i) => (
-                    <table key={i}>
-                      {i > 0 && <caption>And one of</caption>}
-                      <tbody>
-                        {table.map((d, j) => (
-                          <tr key={j} class={query && d.item && matches(d.item, query) ? "on pick" : ""}>
-                            <td>{d.item ? <ItemLabel item={byName.get(d.item)} before={d.count > 1 ? `${d.count}` : undefined} /> : <span class="item muted"><span class="noicon" />Nothing</span>}</td>
-                            <td class="num">{(d.chance * 100).toFixed(1)}%</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ))}
-                </section>
+      <Head title="Drops">Each roll gives one result. Raven and Falcon add an Anarchic bonus roll.</Head>
+      <section class="panel loot-panel">
+        <div class="bar loot-controls">
+          <Search value={query ?? ""} onInput={(q) => setQuery(q || null)} label="Find a bot or item" />
+          {drops.data ? (
+            <select value={selected ?? ""} aria-label="Drop source" onChange={(e) => setSelected(e.currentTarget.value || null)}>
+              <option value="">All sources</option>
+              {drops.data.map(({ bot, scope }) => (
+                <option key={bot} value={bot}>
+                  {scope === "zone" ? `${bot} zone bonus` : bot}
+                </option>
               ))}
-            </div>
-          );
-        }}
-      </Ready>
-      <p class="note" style={{ marginTop: "18px" }}>Finch II and Sparrow II give twice the loot, and Finch III and Sparrow III three times. Bots in Vulture and The Pits are not in the official list.</p>
+            </select>
+          ) : (
+            !drops.failed && <Bone width="170px" height={38} />
+          )}
+        </div>
+        {items.failed && <Failed what="Item images and farming links" retry={items.retry} />}
+        <Ready<[DropTable[]]> need={[drops]} what="Drop rates" bone={<BoneRows rows={12} height={30} />}>
+          {(all) => {
+            const results = filterDrops(all, selected, query ?? "");
+            if (!results.length)
+              return (
+                <div class="loot-empty" role="status">
+                  <p>No drops match these filters.</p>
+                  <button
+                    class="button"
+                    onClick={() => {
+                      setQuery(null);
+                      setSelected(null);
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              );
+            return (
+              <div class="drop-results">
+                {results.map(({ source, title, rolls }) => (
+                  <section key={source.bot} class="drop-source">
+                    {(!selected || rolls.length > 0) && (
+                      <div class="drop-row loot-head">
+                        <h2>{selected ? "Item" : title}</h2>
+                        {rolls.length > 0 && (
+                          <>
+                            <span>Quantity</span>
+                            <span>Chance</span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    {!rolls.length && <p class="muted">No drops from this bot.</p>}
+                    {rolls.map(({ number, entries }) => (
+                      <div key={number}>
+                        {source.tables.length > 1 && <h3>Roll {number}</h3>}
+                        <ul>
+                          {entries.map((d, j) => {
+                            const item = d.item ? byName.get(d.item) : undefined;
+                            const cells = (
+                              <>
+                                {item ? (
+                                  <ItemLabel item={item} />
+                                ) : (
+                                  <span class={`item ${d.item ? "" : "muted"}`}>
+                                    <span class="noicon" />
+                                    {d.item ? itemName(d.item) : "Nothing"}
+                                  </span>
+                                )}
+                                <span>
+                                  {d.item && (
+                                    <>
+                                      <small>Quantity</small>
+                                      {count(d.count)}
+                                    </>
+                                  )}
+                                </span>
+                                <span class="loot-value">
+                                  <span class="loot-track" aria-hidden="true">
+                                    <i style={{ width: `${100 * d.chance}%` }} />
+                                  </span>
+                                  <span>
+                                    <small>Chance</small>
+                                    {percent(d.chance, 1)}
+                                  </span>
+                                </span>
+                                {item && <Icon svg={next} />}
+                              </>
+                            );
+                            return (
+                              <li key={d.item ?? j}>
+                                {item ? (
+                                  <a
+                                    class="drop-row"
+                                    href={`/farming/?item=${item.id}`}
+                                    title={`Where to farm ${itemName(item.name)}`}
+                                  >
+                                    {cells}
+                                  </a>
+                                ) : (
+                                  <div class="drop-row">{cells}</div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                  </section>
+                ))}
+              </div>
+            );
+          }}
+        </Ready>
+      </section>
+      <p class="note drop-notes">
+        Rates are rounded in the <a href="https://pub.drednot.io/prod/econ/bot_drops.txt">official tables</a>. Raven, Falcon and
+        tier II zones give double loot. Tier III gives triple loot.
+      </p>
     </>
   );
 }

@@ -32,7 +32,7 @@ async function inflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
   }
   const out = new Uint8Array(size);
   let at = 0;
-  for (const c of chunks) out.set(c, at), (at += c.length);
+  for (const c of chunks) (out.set(c, at), (at += c.length));
   return out;
 }
 
@@ -61,27 +61,51 @@ function parse(bytes: Uint8Array): Value {
     if (tag <= 0x7f) return tag - 0x80;
     if (tag === end) return END;
     switch (tag) {
-      case 0x80: return view.getUint8(take(1));
-      case 0x81: return view.getUint16(take(2), true);
-      case 0x82: return view.getUint32(take(4), true);
-      case 0x83: return view.getBigUint64(take(8), true);
-      case 0x84: return view.getInt8(take(1));
-      case 0x85: return view.getInt16(take(2), true);
-      case 0x86: return view.getInt32(take(4), true);
-      case 0x87: return view.getBigInt64(take(8), true);
-      case 0x88: return view.getFloat32(take(4), true);
-      case 0x89: return view.getFloat64(take(8), true);
-      case 0x8a: case 0x8b: case 0x8c: return new TextDecoder().decode(chunk(length[tag - 0x8a]!()));
-      case 0x8d: return true;
-      case 0x8e: return false;
-      case 0x8f: return null;
-      case 0x90: return list(0x91, depth + 1);
-      case 0x92: return list(0x93, depth + 1);
-      case 0x94: case 0x95: case 0x96: return chunk(length[tag - 0x94]!());
-      default: throw new RangeError(`tag ${tag}`);
+      case 0x80:
+        return view.getUint8(take(1));
+      case 0x81:
+        return view.getUint16(take(2), true);
+      case 0x82:
+        return view.getUint32(take(4), true);
+      case 0x83:
+        return view.getBigUint64(take(8), true);
+      case 0x84:
+        return view.getInt8(take(1));
+      case 0x85:
+        return view.getInt16(take(2), true);
+      case 0x86:
+        return view.getInt32(take(4), true);
+      case 0x87:
+        return view.getBigInt64(take(8), true);
+      case 0x88:
+        return view.getFloat32(take(4), true);
+      case 0x89:
+        return view.getFloat64(take(8), true);
+      case 0x8a:
+      case 0x8b:
+      case 0x8c:
+        return new TextDecoder().decode(chunk(length[tag - 0x8a]!()));
+      case 0x8d:
+        return true;
+      case 0x8e:
+        return false;
+      case 0x8f:
+        return null;
+      case 0x90:
+        return list(0x91, depth + 1);
+      case 0x92:
+        return list(0x93, depth + 1);
+      case 0x94:
+      case 0x95:
+      case 0x96:
+        return chunk(length[tag - 0x94]!());
+      default:
+        throw new RangeError(`tag ${tag}`);
     }
   }
-  return next(-1, 0) as Value;
+  const root = next(-1, 0) as Value;
+  if (at !== bytes.length) throw new RangeError("trailing data");
+  return root;
 }
 
 /** Each set bit places one item. Signed values are read as their 64 raw bits. */
@@ -102,18 +126,33 @@ export async function decodeBlueprint(text: string): Promise<Blueprint> {
     throw new BlueprintError("This is not a blueprint, or part of it is missing. Copy it again from the game.");
   }
   const [version, width, height, commands] = Array.isArray(root) ? root : [];
-  if ((version !== 0 && version !== -1) || typeof width !== "number" || typeof height !== "number" || !Array.isArray(commands)) {
+  if (
+    (version !== 0 && version !== -1) ||
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    ![width, height].every((n) => Number.isInteger(n) && n >= 1 && n <= 100) ||
+    !Array.isArray(commands)
+  ) {
     throw new BlueprintError("This blueprint uses a format that this page cannot read.");
   }
   const items: Counts = {};
   let builds = 0;
   for (const command of commands) {
-    if (!Array.isArray(command) || command[0] !== 0) continue;
-    const [, , , item, bits] = command;
-    if (typeof item !== "number") throw new BlueprintError("This blueprint uses a format that this page cannot read.");
+    if (!Array.isArray(command) || !Number.isInteger(command[0])) throw new BlueprintError("Invalid blueprint command.");
+    if (command[0] !== 0) continue;
+    const [, x, y, item, bits] = command;
+    if (
+      typeof item !== "number" ||
+      !Number.isInteger(item) ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      (bits !== undefined && (bits === 0 || bits === 0n || (typeof bits !== "bigint" && !Number.isSafeInteger(bits))))
+    )
+      throw new BlueprintError("This blueprint uses a format that this page cannot read.");
     builds++;
     items[item] = (items[item] ?? 0) + (typeof bits === "number" || typeof bits === "bigint" ? countBits(bits) : 1);
   }
+  if (!builds) throw new BlueprintError("This blueprint has no build commands.");
   return { width, height, commands: builds, items };
 }
 
@@ -130,4 +169,22 @@ export function materials(items: Counts, byId: Map<number, Item>, whole = true):
   for (const [id, count] of Object.entries(items)) visit(Number(id), count, 0);
   if (whole) for (const id in out) out[id] = Math.ceil(out[id]! - 1e-9);
   return out;
+}
+
+/** Based on Blueyescat/dsatools, bpeditor/util.ts. Each mask bit places one object. */
+export function rcdFuel(items: Counts) {
+  return Math.ceil(Object.values(items).reduce((n, count) => n + count, 0) / 10);
+}
+
+// Items explicitly skipped by the game, as listed under Limits in the blueprint spec.
+const EXCLUDED = new Set([121, 122, 218, 219, 220, 239, 243, 253]);
+export function blueprintParts(counts: Counts, catalog: Map<number, Item>) {
+  const build: Counts = {},
+    skipped: Counts = {};
+  for (const [id, n] of Object.entries(counts)) {
+    const key = Number(id);
+    if (EXCLUDED.has(key) || !catalog.has(key)) skipped[id] = n;
+    else build[id] = n;
+  }
+  return { build, skipped };
 }

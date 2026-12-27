@@ -11,18 +11,40 @@ export const mount = (page: ComponentChildren) => render(page, document.getEleme
 
 export const Icon = ({ svg }: { svg: string }) => <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
 
-export const Head = ({ title, children }: { title: string; children?: ComponentChildren }) => (
+export const Head = ({
+  title,
+  children,
+  actions,
+}: {
+  title: string;
+  children?: ComponentChildren;
+  actions?: ComponentChildren;
+}) => (
   <div class="head">
-    <h1>{title}</h1>
-    {children && <p class="muted">{children}</p>}
+    <div>
+      <h1>{title}</h1>
+      {children && <p class="muted">{children}</p>}
+    </div>
+    {actions}
   </div>
 );
 
 export function ItemLabel({ item, id, before }: { item: Item | undefined; id?: number; before?: string }) {
-  const [broken, setBroken] = useState(false);
+  const [broken, setBroken] = useState<string>();
   return (
     <span class="item">
-      {item && !broken ? <img src={`/data/icons/${item.icon}.png`} alt="" width={24} height={24} loading="lazy" onError={() => setBroken(true)} /> : <span class="noicon" />}
+      {item && broken !== item.icon ? (
+        <img
+          src={`/data/icons/${item.icon}.png`}
+          alt=""
+          width={24}
+          height={24}
+          loading="lazy"
+          onError={() => setBroken(item.icon)}
+        />
+      ) : (
+        <span class="noicon" />
+      )}
       <span>
         {before && `${before} `}
         {item ? itemName(item.name) : `Item ${id}`}
@@ -31,7 +53,9 @@ export function ItemLabel({ item, id, before }: { item: Item | undefined; id?: n
   );
 }
 
-export const Bone = ({ height, width = "100%" }: { height: number; width?: string }) => <span class="bone" style={{ height: `${height}px`, width }} />;
+export const Bone = ({ height, width = "100%" }: { height: number; width?: string }) => (
+  <span class="bone" style={{ height: `${height}px`, width }} />
+);
 export const BoneRows = ({ rows, height = 24 }: { rows: number; height?: number }) => (
   <div aria-label="Loading" role="status">
     {Array.from({ length: rows }, (_, i) => (
@@ -50,7 +74,17 @@ export const Failed = ({ retry, what }: { retry: () => void; what: string }) => 
   </div>
 );
 /** Shows a skeleton, then the content or an error for everything that a region needs. */
-export function Ready<T extends unknown[]>({ need, what, bone, children }: { need: { [K in keyof T]: Loaded<T[K]> }; what: string; bone: ComponentChildren; children: (...data: T) => ComponentChildren }) {
+export function Ready<T extends unknown[]>({
+  need,
+  what,
+  bone,
+  children,
+}: {
+  need: { [K in keyof T]: Loaded<T[K]> };
+  what: string;
+  bone: ComponentChildren;
+  children: (...data: T) => ComponentChildren;
+}) {
   const list = need as Loaded<unknown>[];
   const failed = list.filter((n) => n.failed);
   if (failed.length) return <Failed what={what} retry={() => failed.forEach((f) => f.retry())} />;
@@ -65,7 +99,17 @@ export const Search = ({ value, onInput, label }: { value: string; onInput: (v: 
   </div>
 );
 
-export function Segments<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
+export function Segments<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
   const name = useId();
   return (
     <div class="segments" role="radiogroup" aria-label={label}>
@@ -95,15 +139,23 @@ export interface Column<R> {
   /** Hidden on small screens. */
   wide?: boolean;
 }
-export function Table<R>({ rows, columns, id, start, pick, picked, detail }: {
+export function Table<R>({
+  rows,
+  columns,
+  id,
+  start,
+  pick,
+  picked,
+  disabled,
+}: {
   rows: R[];
   columns: Column<R>[];
   id: (row: R) => string | number;
   start?: [key: string, direction: 1 | -1];
   /** Makes each full row a button. */
   pick?: (row: R) => void;
+  disabled?: (row: R) => boolean;
   picked?: (row: R) => boolean;
-  detail?: (row: R) => ComponentChildren;
 }) {
   const [[key, direction], setSort] = useState<[string, 1 | -1]>(start ?? ["", 1]);
   const by = columns.find((c) => c.key === key)?.sort;
@@ -120,9 +172,16 @@ export function Table<R>({ rows, columns, id, start, pick, picked, detail }: {
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} class={`${c.num ? "num" : ""} ${c.wide ? "wide" : ""}`} aria-sort={key === c.key && by ? (direction === 1 ? "ascending" : "descending") : undefined}>
+              <th
+                key={c.key}
+                class={`${c.num ? "num" : ""} ${c.wide ? "wide" : ""}`}
+                aria-sort={key === c.key && by ? (direction === 1 ? "ascending" : "descending") : undefined}
+              >
                 {c.sort ? (
-                  <button class="plain" onClick={() => setSort([c.key, key === c.key ? (direction === 1 ? -1 : 1) : c.num ? -1 : 1])}>
+                  <button
+                    class="plain"
+                    onClick={() => setSort([c.key, key === c.key ? (direction === 1 ? -1 : 1) : c.num ? -1 : 1])}
+                  >
                     {c.label}
                     <Icon svg={arrowIcon} />
                   </button>
@@ -136,27 +195,43 @@ export function Table<R>({ rows, columns, id, start, pick, picked, detail }: {
         <tbody>
           {sorted.map((row) => {
             const on = picked?.(row) ?? false;
+            const blocked = disabled?.(row) ?? false;
             return (
-              <>
-                <tr key={id(row)} class={`${pick ? "pick" : ""} ${on ? "on" : ""}`}>
-                  {columns.map((c, i) => (
-                    <td key={c.key} class={`${c.num ? "num" : ""} ${c.wide ? "wide" : ""}`}>
-                      {pick && i === 0 ? (
-                        <button class="plain cover" aria-pressed={detail ? undefined : on} aria-expanded={detail ? on : undefined} onClick={() => pick(row)}>
-                          {c.cell(row)}
-                        </button>
-                      ) : (
-                        c.cell(row)
-                      )}
-                    </td>
-                  ))}
-                </tr>
-                {on && detail && (
-                  <tr key={`${id(row)} detail`}>
-                    <td colSpan={columns.length}>{detail(row)}</td>
-                  </tr>
-                )}
-              </>
+              <tr
+                key={id(row)}
+                class={`${pick && !blocked ? "pick" : ""} ${on ? "on" : ""}`}
+                onClick={
+                  pick && !blocked
+                    ? (event) => {
+                        if (
+                          (event.target as Element).closest("a,button,input,select,label,summary") ||
+                          window.getSelection()?.toString()
+                        )
+                          return;
+                        pick(row);
+                      }
+                    : undefined
+                }
+              >
+                {columns.map((c, i) => (
+                  <td key={c.key} class={`${c.num ? "num" : ""} ${c.wide ? "wide" : ""}`}>
+                    {pick && i === 0 ? (
+                      <button
+                        disabled={blocked}
+                        class="plain cover"
+                        aria-pressed={picked ? on : undefined}
+                        onClick={(event) => {
+                          if (!event.detail || !window.getSelection()?.toString()) pick(row);
+                        }}
+                      >
+                        {c.cell(row)}
+                      </button>
+                    ) : (
+                      c.cell(row)
+                    )}
+                  </td>
+                ))}
+              </tr>
             );
           })}
         </tbody>

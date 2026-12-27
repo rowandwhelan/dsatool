@@ -1,0 +1,105 @@
+.plot {
+  min-width: 0;
+  animation: appear 0.18s;
+}
+.chart {
+  touch-action: pan-y;
+  min-width: 0;
+}
+.chart .u-over {
+  cursor: crosshair;
+}
+.chart .u-cursor-x {
+  border-color: #a9beb3;
+}
+.chart .u-wrap {
+  overflow: hidden;
+}
+.chart .u-over {
+  touch-action: pan-y;
+}
+.trace span:not([aria-hidden]) {
+  min-width: 0;
+}
+.readout time {
+  min-width: 12ch;
+}
+.chart canvas {
+  animation: appear 0.2s ease-out;
+}
+.readout,
+.trace {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.readout {
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  min-height: 26px;
+}
+.trace {
+  overflow-wrap: anywhere;
+}
+.trace b {
+  color: var(--text);
+  white-space: nowrap;
+  min-width: 6.5ch;
+  text-align: right;
+}
+.trace button {
+  padding: 5px;
+  border-radius: 4px;
+  margin-left: -5px;
+}
+.trace svg {
+  width: 14px;
+  height: 14px;
+}
+.trace button:hover,
+.clear:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.clear {
+  padding: 4px 7px;
+  border-radius: 4px;
+}
+.spark {
+  width: 94px;
+  height: 28px;
+  color: var(--accent);
+}
+.plot-empty {
+  min-height: 200px;
+  display: grid;
+  place-items: center;
+}
+@media (max-width: 680px) {
+  .readout {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+  }
+  .trace {
+    grid-column: 1/-1;
+  }
+  .trace b {
+    margin-left: auto;
+  }
+  .trace button {
+    padding: 8px;
+    margin-right: 0;
+  }
+  .clear {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .chart {
+    margin: 0;
+  }
+}
