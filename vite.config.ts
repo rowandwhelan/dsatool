@@ -4,37 +4,14 @@ import { defineConfig, type Plugin } from "vite";
 
 const PAGES = ["calculator", "blueprint", "prices", "economy", "drops", "farming", "weapons", "ships", "resources", "changelog"];
 const NAV = [
-  ["", [["home", "Home", "layout-dashboard"]]],
-  [
-    "Ship tools",
-    [
-      ["calculator", "Calculator", "calculator"],
-      ["blueprint", "Blueprint cost", "drafting-compass"],
-      ["ships", "Ships", "scan-search"],
-    ],
-  ],
-  [
-    "Market",
-    [
-      ["prices", "Prices", "tags"],
-      ["economy", "Economy", "chart-no-axes-combined"],
-    ],
-  ],
-  [
-    "Field guide",
-    [
-      ["farming", "Farming", "pickaxe"],
-      ["drops", "Drops", "package-open"],
-      ["weapons", "Weapons", "crosshair"],
-    ],
-  ],
-  [
-    "",
-    [
-      ["resources", "Resources", "book-open"],
-      ["changelog", "Changelog", "history"],
-    ],
-  ],
+  ["calculator", "Calculator"],
+  ["blueprint", "Blueprint"],
+  ["ships", "Ships"],
+  ["prices", "Prices"],
+  ["economy", "Economy"],
+  ["farming", "Farming"],
+  ["drops", "Drops"],
+  ["weapons", "Weapons"],
 ] as const;
 const icon = (name: string) =>
   readFileSync(resolve(import.meta.dirname, `node_modules/lucide-static/icons/${name}.svg`), "utf8").replace(/<!--.*?-->/s, "");
@@ -42,7 +19,7 @@ const icon = (name: string) =>
 const HEAD = `
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#101312" />
+    <meta name="theme-color" content="#0e1312" />
     <link rel="icon" type="image/png" href="/images/diamondWrench.png" />`;
 const ANALYTICS = `
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-QJ031LC0LP"></script>
@@ -60,24 +37,19 @@ function shell(production: boolean): Plugin {
       handler(html) {
         const page = /data-page="(\w+)"/.exec(html)?.[1];
         const brand = `<a href="/" class="brand"><img src="/images/diamondWrench.png" width="32" height="32" alt=""><span>DSA <b>Tool</b></span></a>`;
-        const links = NAV.map(
-          ([title, entries]) =>
-            `<div>${title ? `<h2>${title}</h2>` : ""}${entries
-              .map(
-                ([key, label, svg]) =>
-                  `<a href="${key === "home" ? "/" : "/" + key + "/"}"${key === page ? ' aria-current="page"' : ""}>${icon(svg)}${label}</a>`,
-              )
-              .join("")}</div>`,
-        ).join("");
+        const links = NAV.map(([key, label]) => {
+          const art = readFileSync(resolve(import.meta.dirname, `src/icons/${key}.svg`), "utf8");
+          return `<a href="/${key}/"${key === page ? ' aria-current="page"' : ""}><span aria-hidden="true">${art}</span>${label}</a>`;
+        }).join("");
         return html
           .replace("<!--head-->", HEAD + (production ? ANALYTICS + (page === "home" ? ADS : "") : ""))
           .replace(
             "<!--header-->",
             `<a class="skip" href="#content">Skip to content</a>
-            <header class="mobile"><button class="icon-button" id="open-menu" aria-label="Menu" aria-controls="rail" aria-expanded="false">${icon("menu")}</button>${brand}</header>
+            ${page === "home" ? "" : `<header class="mobile"><button class="icon-button" id="open-menu" aria-label="Menu" aria-controls="rail" aria-expanded="false">${icon("menu")}</button>${brand}</header>`}
             <div id="shade" hidden></div>
             <header id="rail"><div class="nav-inner"><div class="mast">${brand}<button id="close-menu" class="icon-button" aria-label="Close menu">${icon("x")}</button></div>
-            <nav aria-label="Tools">${links}</nav><a class="play" href="https://drednot.io/">drednot.io ${icon("arrow-up-right")}</a></div></header><div id="content"><script type="module" src="/src/shell.ts"></script>`,
+            <nav aria-label="Tools">${links}</nav><a class="play" href="https://drednot.io/">Play drednot.io ${icon("arrow-up-right")}</a></div></header><div id="content"><script type="module" src="/src/shell.ts"></script>`,
           )
           .replace(
             "<!--footer-->",

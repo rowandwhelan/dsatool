@@ -325,7 +325,7 @@ function Ships() {
   }
   return (
     <>
-      {(!hex || (!selected && !!directory)) && <Head title="Ship lookup">Ships active in the last 30 days. Updated daily.</Head>}
+      {(!hex || (!selected && !!directory)) && <Head title="Ship lookup">Ships active in the last 30 days.</Head>}
       {hex ? (
         <>
           <button ref={returnButton} class="plain ship-return" onClick={() => setHex(null)}>

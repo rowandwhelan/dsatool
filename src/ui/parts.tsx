@@ -1,7 +1,9 @@
 import "../styles.css";
 import { render, type ComponentChildren } from "preact";
-import { useId, useState } from "preact/hooks";
+import { useId, useState, useRef } from "preact/hooks";
 import searchIcon from "lucide-static/icons/search.svg?raw";
+import clearIcon from "lucide-static/icons/x.svg?raw";
+import sortIcon from "lucide-static/icons/arrow-up-down.svg?raw";
 import arrowIcon from "lucide-static/icons/arrow-down.svg?raw";
 import type { Item } from "../lib/types.ts";
 import { itemName } from "../lib/format.ts";
@@ -92,12 +94,34 @@ export function Ready<T extends unknown[]>({
   return <>{children(...(list.map((n) => n.data) as T))}</>;
 }
 
-export const Search = ({ value, onInput, label }: { value: string; onInput: (v: string) => void; label: string }) => (
-  <div class="search">
-    <Icon svg={searchIcon} />
-    <input type="search" placeholder={label} aria-label={label} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
-  </div>
-);
+export function Search({ value, onInput, label }: { value: string; onInput: (v: string) => void; label: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div class="search">
+      <Icon svg={searchIcon} />
+      <input
+        ref={input}
+        type="search"
+        placeholder={label}
+        aria-label={label}
+        value={value}
+        onInput={(e) => onInput(e.currentTarget.value)}
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            onInput("");
+            input.current?.focus();
+          }}
+        >
+          <Icon svg={clearIcon} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function Segments<T extends string>({
   value,
@@ -185,7 +209,7 @@ export function Table<R>({
                     onClick={() => setSort([c.key, key === c.key ? (direction === 1 ? -1 : 1) : c.num ? -1 : 1])}
                   >
                     {c.label}
-                    <Icon svg={arrowIcon} />
+                    <Icon svg={key === c.key ? arrowIcon : sortIcon} />
                   </button>
                 ) : (
                   c.label

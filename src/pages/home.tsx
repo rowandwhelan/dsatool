@@ -1,4 +1,6 @@
 import { useMemo } from "preact/hooks";
+import rise from "lucide-static/icons/trending-up.svg?raw";
+import fall from "lucide-static/icons/trending-down.svg?raw";
 import arrow from "lucide-static/icons/arrow-right.svg?raw";
 import { mount, Bone, BoneRows, Icon, ItemLabel, Ready, Segments } from "../ui/parts.tsx";
 import { useData, useItems, useOption } from "../ui/data.ts";
@@ -8,6 +10,7 @@ import { compact, count, day, flux, percent } from "../lib/format.ts";
 import { usage } from "../lib/weapons.ts";
 import "./home.css";
 
+const DAY_MS = 86_400_000;
 const periods = [
   ["7", "7 days"],
   ["30", "30 days"],
@@ -28,39 +31,69 @@ function Activity() {
     periods.map(([key]) => key),
     "30",
   );
-  const data = useMemo(
-    () => ({
-      days: days.data?.slice(-Number(span)) ?? [],
-      series: [{ name: "Active ships", slot: 1, values: ships.data?.slice(-Number(span)) ?? [] }],
-    }),
-    [days.data, ships.data, span],
-  );
+  const data = useMemo(() => {
+    const dates = days.data ?? [];
+    const latest = dates.at(-1);
+    const cutoff = latest ? Date.parse(latest) - (Number(span) - 1) * DAY_MS : 0;
+    let start = dates.length;
+    while (start > 0 && Date.parse(dates[start - 1]!) >= cutoff) start--;
+    return {
+      days: dates.slice(start),
+      series: [{ name: "Active ships", slot: 1, values: ships.data?.slice(start) ?? [] }],
+    };
+  }, [days.data, ships.data, span]);
   return (
     <section class="activity">
-      <div class="spread">
-        <h1>
-          <a href="/ships/">
-            Active ships
-            <Icon svg={arrow} />
-          </a>
-        </h1>
-        <Segments variant="period" label="Activity period" value={span} options={periods} onChange={change} />
-      </div>
-      <Ready<[string[], number[]]> need={[days, ships]} bone={<Bone height={270} />} what="Ship activity">
-        {() =>
+      <h1>
+        <a href="/ships/">
+          Active ships
+          <Icon svg={arrow} />
+        </a>
+      </h1>
+      <Segments variant="period" label="Activity period" value={span} options={periods} onChange={change} />
+      <Ready<[string[], number[]]>
+        need={[days, ships]}
+        bone={
+          <>
+            <div class="ship-count" role="status" aria-label="Loading ship activity">
+              <Bone height={40} width="6em" />
+              <Bone height={16} width="7em" />
+              <Bone height={14} width="10em" />
+            </div>
+            <Bone height={164} />
+          </>
+        }
+        what="Ship activity"
+      >
+        {(dates, counts) =>
           !data.days.length ? (
-            <p>No ship records yet.</p>
+            <p class="activity-empty">No ship records yet.</p>
           ) : (
             <LineChart
               {...data}
               label="Daily active ships"
-              height={202}
-              readout={(at) => (
-                <div class="ship-count">
-                  <b>{count(data.series[0]!.values[at]!)}</b>
-                  <time>{day(data.days[at]!)}</time>
-                </div>
-              )}
+              height={164}
+              dailyBars
+              readout={(at) => {
+                const now = data.series[0]!.values[at]!;
+                const previous = dates.length - data.days.length + at - 1;
+                const consecutive = previous >= 0 && Date.parse(data.days[at]!) - Date.parse(dates[previous]!) === DAY_MS;
+                const diff = consecutive ? now - counts[previous]! : null;
+                return (
+                  <div class="ship-count">
+                    <b>{count(now)}</b>
+                    <time>{day(data.days[at]!)}</time>
+                    {diff !== null && (
+                      <span class="daily-change">
+                        {diff !== 0 && <Icon svg={diff > 0 ? rise : fall} />}
+                        {diff === 0
+                          ? "Same as prior day"
+                          : count(Math.abs(diff)) + (diff > 0 ? " more" : " fewer") + " than prior day"}
+                      </span>
+                    )}
+                  </div>
+                );
+              }}
             />
           )
         }
@@ -84,7 +117,7 @@ function TradeBoard() {
             </span>
             <span>Ship pairs</span>
             <span>Trades in {data.windowDays} days</span>
-            <span>Trend</span>
+            <span>Price history</span>
             <span>Flux each</span>
           </div>
           {data.prices.slice(0, 7).map((p) => (
@@ -121,7 +154,7 @@ function AmmoBoard() {
               </span>
               <span>Hit rate</span>
               <span>Shots in 30 days</span>
-              <span>Trend</span>
+              <span>Daily shots</span>
               <span>Share</span>
             </div>
             {rows

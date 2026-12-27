@@ -20,49 +20,44 @@
 }
 .readout time {
   min-width: 12ch;
+  color: var(--text);
+  font-weight: 550;
 }
 .chart canvas {
-  animation: plot-in 0.22s ease-out;
+  animation: appear 0.18s ease-out;
 }
-@keyframes plot-in {
-  from {
-    opacity: 0.35;
-    clip-path: inset(0 16% 0 0);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0);
-  }
-}
-.readout,
 .trace {
-  display: flex;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 7px;
   min-width: 0;
-}
-.readout {
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  font-size: 13px;
-  margin-bottom: 12px;
-  color: var(--muted);
-  min-height: 26px;
-}
-.trace {
   animation: appear 0.16s ease-out;
   overflow-wrap: anywhere;
+  grid-column: 1/-1;
+  min-height: 34px;
+  border-top: 1px solid var(--line);
+}
+.readout {
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 26px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-self: start;
+  gap: 4px;
+  margin-bottom: 0;
 }
 .trace b {
   color: var(--text);
   white-space: nowrap;
-  min-width: 9ch;
+  min-width: 7.5ch;
   text-align: right;
 }
 .trace button {
   padding: 5px;
   border-radius: 4px;
-  margin-left: -5px;
+  margin: 0;
 }
 .trace svg {
   width: 14px;
@@ -71,11 +66,12 @@
 .trace button:hover,
 .clear:hover {
   color: var(--text);
-  background: var(--raised);
+  background: #314139;
 }
 .clear {
   padding: 4px 7px;
   border-radius: 4px;
+  grid-area: 1/2;
 }
 .spark {
   width: 94px;
@@ -87,27 +83,33 @@
   display: grid;
   place-items: center;
 }
-@media (max-width: 680px) {
+.plot:has(.readout) {
+  display: grid;
+  grid-template-columns: minmax(265px, 28%) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 8px 12px 20px;
+}
+@media (max-width: 860px) {
+  .plot:has(.readout) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 4px 4px;
+  }
   .readout {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 2px;
+    padding-inline: 10px;
+    gap: 0;
   }
-  .trace {
-    grid-column: 1/-1;
-  }
-  .trace b {
-    margin-left: auto;
+  .readout time {
+    padding-block: 6px;
   }
   .trace button {
-    padding: 8px;
-    margin-right: 0;
+    padding: 9px;
   }
-  .clear {
-    grid-row: 1;
-    grid-column: 2;
-  }
-  .chart {
-    margin: 0;
+  .trace {
+    min-height: 36px;
   }
 }

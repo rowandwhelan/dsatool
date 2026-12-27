@@ -1,5 +1,7 @@
-import { useEffect, useState } from "preact/hooks";
-import { mount, Bone, BoneRows, Failed, Head, ItemLabel, Ready, Table } from "../ui/parts.tsx";
+import { useEffect, useRef, useState } from "preact/hooks";
+import example from "lucide-static/icons/file-input.svg?raw";
+import clear from "lucide-static/icons/x.svg?raw";
+import { mount, Icon, Bone, BoneRows, Failed, Head, ItemLabel, Ready, Table } from "../ui/parts.tsx";
 import { useData, useItems, type Loaded } from "../ui/data.ts";
 import type { Counts, Item, PriceData } from "../lib/types.ts";
 import { MAX_COMMANDS, blueprintParts, rcdFuel, decodeBlueprint, materials, type Blueprint } from "../lib/blueprint.ts";
@@ -53,7 +55,7 @@ function Result({ bp, items, byId, prices }: { bp: Blueprint; items: Item[]; byI
   return (
     <div class="stack">
       {prices.failed && <Failed what="Prices" retry={prices.retry} />}
-      <section class="panel">
+      <section class="panel blueprint-value">
         <dl class="facts across">
           <div>
             <dt>Item value</dt>
@@ -124,6 +126,7 @@ function Result({ bp, items, byId, prices }: { bp: Blueprint; items: Item[]; byI
 function Page() {
   const items = useItems();
   const prices = useData<PriceData>("prices.json");
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [bp, setBp] = useState<Blueprint | string | null>(null);
   useEffect(() => {
@@ -145,8 +148,10 @@ function Page() {
             onClick={() => {
               setBp(null);
               setText(text ? "" : EXAMPLE);
+              if (text) editor.current?.focus();
             }}
           >
+            <Icon svg={text ? clear : example} />
             {text ? "Clear" : "Load example"}
           </button>
         }
@@ -154,8 +159,8 @@ function Page() {
       <div class="stack">
         <div class="panel">
           <label class="field">
-            <span>Blueprint code</span>
             <textarea
+              ref={editor}
               rows={4}
               spellcheck={false}
               placeholder="Paste your DSA blueprint here"

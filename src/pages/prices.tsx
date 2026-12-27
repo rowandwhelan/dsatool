@@ -1,10 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import chartIcon from "lucide-static/icons/chart-line.svg?raw";
+import pickaxe from "lucide-static/icons/pickaxe.svg?raw";
+import exchange from "lucide-static/icons/arrow-left-right.svg?raw";
+import "./prices.css";
 import back from "lucide-static/icons/arrow-left.svg?raw";
 import { mount, BoneRows, Icon, ItemLabel, Ready, Search, Segments, Table } from "../ui/parts.tsx";
 import { LineChart, Spark } from "../ui/chart.tsx";
 import { useData, useItems, useParam } from "../ui/data.ts";
 import type { Item, Price, PriceData } from "../lib/types.ts";
-import { compact, count, flux, itemName, matches, percent } from "../lib/format.ts";
+import { compact, count, day, flux, itemName, matches, percent } from "../lib/format.ts";
 import { FLUX, fluxValues } from "../lib/value.ts";
 import { canCraft, materials } from "../lib/blueprint.ts";
 
@@ -21,6 +25,41 @@ const options = [
   ["missing", "Unpriced"],
 ] as const;
 
+function Converter({ price }: { price: number }) {
+  const [{ side, raw }, set] = useState({ side: "items", raw: "" });
+  const invalid = raw !== "" && (!Number.isFinite(Number(raw)) || Number(raw) <= 0 || Number(raw) > 1e9);
+  const field = (key: string, label: string, ratio: number) => (
+    <label class="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        inputMode="decimal"
+        min="0"
+        step="any"
+        aria-invalid={side === key && invalid}
+        value={side === key ? raw : invalid || !raw ? "" : Number((Number(raw) * ratio).toPrecision(3))}
+        placeholder="0"
+        onInput={(e) => set({ side: key, raw: e.currentTarget.value })}
+      />
+    </label>
+  );
+  return (
+    <div class="converter">
+      <h2>Convert</h2>
+      <div>
+        {field("items", "Item quantity", 1 / price)}
+        <Icon svg={exchange} />
+        {field("flux", "Flux amount", price)}
+      </div>
+      {invalid && (
+        <p class="warn" role="alert">
+          Enter a positive amount up to 1 billion.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<number, Item> }) {
   const { item, trade } = row;
   const history = data.history.flux[item.id];
@@ -28,91 +67,85 @@ function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<numb
     const start = history?.findIndex((v) => v !== null) ?? -1;
     return { days: data.history.days.slice(start), series: [{ name: "Flux each", slot: 1, values: history?.slice(start) ?? [] }] };
   }, [history, data.history.days]);
-  const [amount, setAmount] = useState("1");
-  const [unit, change] = useState<"items" | "flux">("items");
   const price = row.flux;
-  const valid = Number(amount) > 0 && Number(amount) <= 1e9;
   return (
-    <section class="stack panel">
-      <h2>
-        <ItemLabel item={item} />
-      </h2>
-      {trade && (
-        <dl class="facts across">
-          <div>
-            <dt>Usual range in flux</dt>
-            <dd>{range(trade)}</dd>
+    <section class="panel quote">
+      <div class="stack quote-main">
+        <h1>
+          <ItemLabel item={item} />
+        </h1>
+        {trade && history && chart.series[0]!.values.filter((v) => v !== null).length > 1 ? (
+          <LineChart
+            {...chart}
+            format={flux}
+            axis={compact}
+            fit
+            height={236}
+            label={`Flux per ${itemName(item.name)}`}
+            readout={(at) => {
+              const value = chart.series[0]!.values[at];
+              return (
+                <div class="quote-value">
+                  <b>{value == null ? "No price" : flux(value)}</b>
+                  {value != null && "flux each"}
+                  <time>{day(chart.days[at]!)}</time>
+                </div>
+              );
+            }}
+          />
+        ) : price !== undefined ? (
+          <div class="quote-value">
+            <b>{flux(price)}</b> flux each <span>{trade ? "No previous trades" : "Material cost"}</span>
           </div>
-          <div>
-            <dt>Ship pairs</dt>
-            <dd>{count(trade.traders)}</dd>
-          </div>
-          <div>
-            <dt>Flux trades</dt>
-            <dd>{count(trade.direct)}</dd>
-          </div>
-          <div>
-            <dt>Barter or mixed</dt>
-            <dd>{count(trade.trades - trade.direct)}</dd>
-          </div>
-        </dl>
-      )}
-      {trade &&
-        (history && history.filter((v) => v !== null).length > 1 ? (
-          <LineChart {...chart} format={flux} axis={compact} fit height={230} label={`Flux per ${itemName(item.name)}`} />
         ) : (
-          <p class="muted">{flux(trade.flux)} flux each. No earlier price to compare.</p>
-        ))}
-      {canCraft(item) && (
-        <>
-          <h3>Materials per item</h3>
-          <div class="goods">
-            {Object.entries(materials({ [item.id]: 1 }, byId, false)).map(([id, n]) => (
-              <ItemLabel key={id} item={byId.get(Number(id))} before={compact(n)} />
-            ))}
+          <p class="muted">No reliable price from Freeport trades or material costs.</p>
+        )}
+        {canCraft(item) && (
+          <div class="recipe">
+            <h3>Materials per item</h3>
+            <div class="goods">
+              {Object.entries(materials({ [item.id]: 1 }, byId, false)).map(([id, n]) => (
+                <ItemLabel key={id} item={byId.get(Number(id))} before={compact(n)} />
+              ))}
+            </div>
           </div>
-        </>
-      )}
-      {price === undefined ? (
-        <p class="muted">No reliable price from Freeport trades or material costs.</p>
-      ) : (
-        <div class="converter">
-          <Segments
-            label="Convert from"
-            options={[
-              ["items", "Items"],
-              ["flux", "Flux"],
-            ]}
-            value={unit}
-            onChange={change}
-          />
-          <input
-            aria-label={unit === "items" ? "Item quantity" : "Flux amount"}
-            type="number"
-            value={amount}
-            min={0}
-            max={1e9}
-            step="any"
-            aria-invalid={!valid}
-            onInput={(e) => setAmount(e.currentTarget.value)}
-          />
-          <output>
-            {valid
-              ? unit === "items"
-                ? `${flux(price * Number(amount))} flux`
-                : `${flux(Number(amount) / price)} items`
-              : "Enter a positive amount up to 1 billion."}
-          </output>
+        )}
+        <div class="actions">
+          <a class="button" href={`/economy/?items=${item.id}`}>
+            <Icon svg={chartIcon} />
+            Supply history
+          </a>
+          <a class="button" href={`/farming/?item=${item.id}`}>
+            <Icon svg={pickaxe} />
+            Farming sources
+          </a>
         </div>
-      )}
-      <div class="actions">
-        <a class="button" href={`/economy/?items=${item.id}`}>
-          Supply history
-        </a>
-        <a class="button" href={`/farming/?item=${item.id}`}>
-          Farming sources
-        </a>
       </div>
+      {price !== undefined && (
+        <aside class="quote-side">
+          {price > 0 && <Converter price={price} />}
+          {trade && (
+            <dl class="facts">
+              <div>
+                <dt>Usual range</dt>
+                <dd>{range(trade)} flux</dd>
+              </div>
+              <div>
+                <dt>Ship pairs</dt>
+                <dd>{count(trade.traders)}</dd>
+              </div>
+              <div>
+                <dt>Flux trades</dt>
+                <dd>{count(trade.direct)}</dd>
+              </div>
+              <div>
+                <dt>Barter or mixed</dt>
+                <dd>{count(trade.trades - trade.direct)}</dd>
+              </div>
+            </dl>
+          )}
+        </aside>
+      )}
     </section>
   );
 }
@@ -145,19 +178,43 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
   );
   const current = all.find((r) => String(r.item.id) === open);
   return (
-    <div class="stack">
+    <div class="stack market">
       {open && (
         <>
-          <div>
-            <button class="button" ref={action} onClick={() => (previous.current ? history.back() : setOpen(null))}>
+          <div class="spread">
+            <button class="back" ref={action} onClick={() => (previous.current ? history.back() : setOpen(null))}>
               <Icon svg={back} />
               All prices
             </button>
+            <span class="note">Freeport, last {data.windowDays} days</span>
           </div>
-          {current ? <Detail key={open} row={current} data={data} byId={byId} /> : <p class="muted">This item is unavailable.</p>}
+          {current ? <Detail key={open} row={current} data={data} byId={byId} /> : <h1>This item is unavailable.</h1>}
         </>
       )}
       <section hidden={!!open} class="panel">
+        <div class="head price-head">
+          <h1>Prices</h1>
+          <details class="more">
+            <summary title="How prices are calculated">Freeport, last {data.windowDays} days</summary>
+            <div class="stack">
+              <p class="note">
+                Of {count(data.exchanges)} two-way exchanges in Freeport, {count(data.trades)} looked like trades. Recent sales for
+                flux carry the most weight. Barter uses the flux value of the other items.
+              </p>
+              <p class="note">
+                The logs do not identify owners. Frequent one-way transfers between two ships reduce their weight. Ephemeral
+                exchanges are excluded. Material costs use crafting recipes.
+              </p>
+              {data.pastError.typical !== null && (
+                <p class="note">
+                  Median error was {percent(data.pastError.typical, 1)} across {data.pastError.cases} comparisons with sales over
+                  the next two weeks.
+                </p>
+              )}
+            </div>
+          </details>
+        </div>
+
         <div class="bar spread">
           <Search value={query ?? ""} onInput={(q) => setQuery(q || null)} label="Find an item" />
           <Segments label="Items to show" value={show} onChange={setMode} options={options} />
@@ -204,7 +261,18 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
             ]}
           />
         ) : (
-          <p class="muted">No items match these filters.</p>
+          <div class="empty">
+            <p>No items match these filters.</p>
+            <button
+              class="button"
+              onClick={() => {
+                setQuery(null);
+                setMode(null);
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
         )}
       </section>
     </div>
@@ -215,45 +283,17 @@ function Prices() {
   const items = useItems(),
     prices = useData<PriceData>("prices.json");
   return (
-    <>
-      <div class="head price-head">
-        <h1>Prices</h1>
-        <details class="more">
-          <summary title="How prices are calculated">
-            {prices.data ? `Freeport, last ${prices.data.windowDays} days` : "How prices are calculated"}
-          </summary>
-          {prices.data && (
-            <div class="stack">
-              <p class="note">
-                Of {count(prices.data.exchanges)} two-way exchanges in Freeport, {count(prices.data.trades)} looked like trades.
-                Recent sales for flux carry the most weight. Barter uses the flux value of the other items.
-              </p>
-              <p class="note">
-                The logs do not identify owners. Frequent one-way transfers between two ships reduce their weight. Ephemeral
-                exchanges are excluded. Material costs use crafting recipes.
-              </p>
-              {prices.data.pastError.typical !== null && (
-                <p class="note">
-                  Median error was {percent(prices.data.pastError.typical, 1)} across {prices.data.pastError.cases} comparisons with
-                  sales over the next two weeks.
-                </p>
-              )}
-            </div>
-          )}
-        </details>
-      </div>
-      <Ready<[Item[], PriceData]>
-        need={[items, prices]}
-        what="Prices"
-        bone={
-          <div class="panel">
-            <BoneRows rows={14} />
-          </div>
-        }
-      >
-        {(list, data) => <Market items={list} data={data} byId={items.byId!} />}
-      </Ready>
-    </>
+    <Ready<[Item[], PriceData]>
+      need={[items, prices]}
+      what="Prices"
+      bone={
+        <div class="panel">
+          <BoneRows rows={14} height={32} />
+        </div>
+      }
+    >
+      {(list, data) => <Market items={list} data={data} byId={items.byId!} />}
+    </Ready>
   );
 }
 mount(<Prices />);

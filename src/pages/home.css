@@ -1,6 +1,19 @@
+.activity {
+  display: grid;
+  grid-template-columns: 198px minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  column-gap: 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 22px 14px 22px 26px;
+  border-radius: 10px;
+}
+.activity-plot {
+  display: contents;
+}
 .activity h1 {
-  font-size: 20px;
-  letter-spacing: -0.55px;
+  font-size: 16px;
+  letter-spacing: -0.25px;
 }
 .activity h1 a {
   display: inline-flex;
@@ -17,63 +30,118 @@
   text-decoration: none;
   color: var(--accent);
 }
+.activity .chart,
+.activity > .bone,
+.activity > .activity-empty,
+.activity > .error {
+  grid-column: 2;
+  grid-row: 1/4;
+  align-self: center;
+}
+.active-column {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent);
+  border-radius: 12% 12% 0 0 / 3px 3px 0 0;
+}
 .ship-count {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
+  grid-area: 2/1;
   color: var(--muted);
-  font-size: 14px;
-  min-height: 60px;
-  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 13px;
+  min-height: 104px;
+}
+.ship-count[role="status"] {
+  align-content: center;
+  row-gap: 6px;
 }
 .ship-count b {
-  font: 650 48px/1.2 var(--display);
+  font: 650 40px/1.35 var(--display);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -1.5px;
   color: var(--text);
-  letter-spacing: -1.4px;
+}
+.daily-change {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.daily-change svg {
+  width: 15px;
+  height: 15px;
+}
+.activity .period {
+  grid-area: 3/1;
+  justify-self: start;
+  margin-top: 12px;
+}
+.activity .period span {
+  padding: 5px 9px;
+  min-width: 42px;
 }
 .ranking {
-  margin-top: 32px;
+  margin-top: 22px;
 }
 .ranking .spread {
   border-bottom: 1px solid var(--line);
-  margin-bottom: 4px;
+}
+.ranking .segments {
+  font-size: 16px;
+  letter-spacing: -0.25px;
 }
 .ranking .all {
   display: flex;
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 550;
 }
 .all svg {
   width: 16px;
 }
 .board {
-  --trend: 94px;
   animation: appear 0.16s ease-out;
+  counter-reset: rank;
+  --trend: 102px;
 }
 .board > :is(a, div) {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 14% 19% 20% 13%;
+  grid-template-columns: 32px minmax(0, 1fr) 13% 18% 20% 14%;
   align-items: center;
   text-align: right;
-  min-height: 55px;
-  padding: 0 8px;
+  min-height: 52px;
+  padding-inline: 16px;
   border-bottom: 1px solid var(--subtle);
+  gap: 0;
 }
 .board > div {
-  min-height: 40px;
-  color: var(--muted);
+  min-height: 38px;
   font-size: 12px;
   font-weight: 500;
+  background: var(--panel);
+  color: var(--muted);
 }
 .board > a {
-  color: #c2cbc6;
+  color: #c4d2cc;
+  counter-increment: rank;
 }
-.board > a:hover {
-  text-decoration: none;
+.board > a:before,
+.board > div:before {
+  content: counter(rank);
+  font-size: 12px;
+  text-align: left;
+  color: var(--muted);
+}
+.board > div:before {
+  content: "";
+}
+.board > a:hover,
+.board > a:focus-visible {
   background: var(--panel);
+  text-decoration: none;
 }
 .board a > :first-child,
 .board b {
@@ -86,11 +154,11 @@
   color: var(--accent);
 }
 .board .item {
-  gap: 16px;
+  gap: 14px;
 }
 .board img {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
 }
 .board:has(.spark) > div > :nth-child(4) {
   justify-self: end;
@@ -98,33 +166,78 @@
   text-align: center;
 }
 .board .spark {
-  width: var(--trend);
   margin-left: auto;
+  width: var(--trend);
 }
 .board b {
-  font-size: 15px;
+  font-weight: 600;
+}
+@media (max-width: 900px) {
+  .board > :is(a, div) {
+    padding-inline: 10px;
+    grid-template-columns: 26px minmax(0, 1fr) 13% 19% 19% 13%;
+  }
 }
 @media (max-width: 760px) {
-  .ship-count b {
-    font-size: 40px;
+  .activity {
+    grid-template-columns: 1fr auto;
+    padding: 14px 14px 6px;
+    align-items: center;
+    column-gap: 6px;
+  }
+  .activity .period {
+    margin: 0;
+    grid-area: 1/2;
+    justify-self: end;
+  }
+  .activity .period span {
+    padding: 6px;
+    min-width: 33px;
   }
   .ship-count {
-    min-height: 50px;
+    display: grid;
+    grid-area: 2/1/3/-1;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    min-height: 48px;
+    align-items: center;
     margin-block: 4px;
+  }
+  .ship-count b,
+  .ship-count .bone:first-child {
+    grid-row: 1/3;
+  }
+  .ship-count b {
+    font-size: 32px;
+    min-width: 4.45ch;
+  }
+  .ship-count time {
+    align-self: end;
+  }
+  .daily-change {
+    align-self: start;
+  }
+  .activity .chart,
+  .activity > .activity-empty,
+  .activity > .bone,
+  .activity > .error {
+    grid-area: 3/1/4/-1;
+    margin-inline: -10px;
   }
   .ranking {
     margin-top: 14px;
   }
   .ranking .segments {
     gap: 18px;
-    font-size: 16px;
+    font-size: 15px;
   }
   .board > :is(a, div) {
     grid-template-columns: minmax(0, 1fr) 95px 80px;
-    padding-inline: 2px;
+    padding-inline: 8px;
   }
   .board > :is(a, div) > :nth-child(2),
-  .board > :is(a, div) > :nth-child(3) {
+  .board > :is(a, div) > :nth-child(3),
+  .board > :is(a, div):before {
     display: none;
   }
   .board .item {
@@ -139,9 +252,6 @@
   }
 }
 @media (max-width: 540px) {
-  .activity h1 {
-    font-size: 17px;
-  }
   .ranking {
     display: flex;
     flex-direction: column;
@@ -152,21 +262,22 @@
   .ranking .all {
     order: 1;
     align-self: center;
-    margin-top: 18px;
-    padding: 8px;
+    margin-top: 12px;
+    padding: 10px;
   }
   .ranking .segments {
     width: 100%;
     border-bottom: 1px solid var(--line);
-    gap: 10px;
-    font-size: 15px;
+    gap: 8px;
+    font-size: 14px;
     justify-content: space-between;
   }
   .board > :is(a, div) {
-    grid-template-columns: minmax(0, 1fr) 75px 62px;
+    grid-template-columns: minmax(0, 1fr) 74px 66px;
+    padding-inline: 6px;
   }
   .board {
-    --trend: 66px;
+    --trend: 72px;
   }
   .board a,
   .board b {
@@ -176,11 +287,21 @@
     font-size: 11px;
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 359px) {
+  .activity {
+    padding-inline: 10px;
+  }
+  .activity h1 {
+    font-size: 15px;
+  }
   .ranking .segments {
-    font-size: 13px;
+    font-size: 12px;
   }
   .board > :is(a, div) {
-    grid-template-columns: minmax(0, 1fr) 67px 55px;
+    grid-template-columns: minmax(0, 1fr) 68px 60px;
+    padding-inline: 4px;
+  }
+  .board {
+    --trend: 68px;
   }
 }

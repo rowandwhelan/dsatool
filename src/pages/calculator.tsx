@@ -1,7 +1,8 @@
-import { useState } from "preact/hooks";
+import { useId, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import reset from "lucide-static/icons/rotate-ccw.svg?raw";
 import remove from "lucide-static/icons/x.svg?raw";
+import minus from "lucide-static/icons/minus.svg?raw";
 import plus from "lucide-static/icons/plus.svg?raw";
 import { BoneRows, Failed, Head, Icon, ItemLabel, Meter, Segments, mount } from "../ui/parts.tsx";
 import { useItems } from "../ui/data.ts";
@@ -65,31 +66,49 @@ function Numeric({
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (optional && !value ? "" : String(+value.toFixed(3)));
   const invalid = shown !== "" && (+shown > max || +shown < 0 || (step === 1 && !Number.isInteger(+shown)));
+  const id = useId();
+  const adjust = (delta: number) => {
+    setDraft(null);
+    onChange(Math.min(max, Math.max(0, value + delta)));
+  };
   return (
-    <label class="field">
-      <span>{label}</span>
-      <input
-        type="number"
-        inputMode={step === 1 ? "numeric" : "decimal"}
-        min={0}
-        max={max}
-        step={step}
-        value={shown}
-        placeholder={optional ? "Unknown" : undefined}
-        aria-invalid={invalid}
-        onInput={(e) => {
-          const v = e.currentTarget.value;
-          setDraft(v);
-          onChange(Math.min(max, Math.max(0, step === 1 ? Math.round(+v) : +v)));
-        }}
-        onBlur={() => setDraft(null)}
-      />
+    <div class="field">
+      <label for={id}>{label}</label>
+      <div class="number-field">
+        <input
+          id={id}
+          type="number"
+          inputMode={step === 1 ? "numeric" : "decimal"}
+          min={0}
+          max={max}
+          step={step}
+          value={shown}
+          placeholder={optional ? "Unknown" : undefined}
+          aria-invalid={invalid}
+          onInput={(e) => {
+            const v = e.currentTarget.value;
+            setDraft(v);
+            onChange(Math.min(max, Math.max(0, step === 1 ? Math.round(+v) : +v)));
+          }}
+          onBlur={() => setDraft(null)}
+        />
+        {step === 1 && (
+          <div class="adjust">
+            <button type="button" disabled={value <= 0} aria-label={`Decrease ${label}`} onClick={() => adjust(-1)}>
+              <Icon svg={minus} />
+            </button>
+            <button type="button" disabled={value >= max} aria-label={`Increase ${label}`} onClick={() => adjust(1)}>
+              <Icon svg={plus} />
+            </button>
+          </div>
+        )}
+      </div>
       {invalid && (
         <small class="warn">
           Using {+value.toFixed(3)}. Limit {max}.
         </small>
       )}
-    </label>
+    </div>
   );
 }
 const Slide = ({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) => (
@@ -98,7 +117,15 @@ const Slide = ({ label, value, onChange }: { label: string; value: number; onCha
       {label}
       <b>{percent(value)}</b>
     </span>
-    <input type="range" min={0} max={100} step={5} value={value * 100} onInput={(e) => onChange(+e.currentTarget.value / 100)} />
+    <input
+      type="range"
+      style={{ "--level": percent(value) }}
+      min={0}
+      max={100}
+      step={5}
+      value={value * 100}
+      onInput={(e) => onChange(+e.currentTarget.value / 100)}
+    />
   </label>
 );
 
@@ -191,40 +218,6 @@ function Calculator({ onReset }: { onReset: () => void }) {
         }
       />
       <div class="stack planner">
-        <div class="panel summary">
-          <dl class="facts across" aria-live="polite">
-            <div>
-              <dt>Cannons</dt>
-              <dd>{valid ? guns : "N/A"}</dd>
-            </div>
-            <div>
-              <dt>Shield HP</dt>
-              <dd>{validSetup ? count(s.health) : "N/A"}</dd>
-            </div>
-            <div>
-              <dt>Average DPS</dt>
-              <dd>{dps}</dd>
-            </div>
-          </dl>
-          <a class="button supply-link" href="#supplies">
-            Supplies
-          </a>
-          <label class="check">
-            <input type="checkbox" checked={warp} onChange={(e) => setWarp(e.currentTarget.checked)} />
-            Emergency warp
-          </label>
-        </div>
-        {(!validSetup || warp) && (
-          <p role="status" class="warn">
-            {!valid
-              ? "Enter a positive width and height."
-              : !fit
-                ? "The shield equipment needs more room than this hull has."
-                : s.generators !== s.usableGenerators
-                  ? "Add a tank to every bank with a generator."
-                  : "Emergency warp halves firing speed and reduces generator output and thrust by 25%."}
-          </p>
-        )}
         <div class="workbench">
           <section class="panel stack">
             <Segments variant="tabs" label="Ship systems" value={tab} onChange={setTab} options={SECTIONS} />
@@ -243,7 +236,11 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     <b>{h.slots} hull positions</b>
                     <span class="muted">{h.slots - thrusters - guns} free</span>
                   </div>
-                  <div class="slot-bar" aria-hidden="true">
+                  <div
+                    class="slot-bar"
+                    aria-hidden="true"
+                    style={h.slots > 0 && h.slots <= 72 ? { "--slots": h.slots } : undefined}
+                  >
                     <i style={{ width: percent(thrusters / (h.slots || 1), 3) }} />
                     <i style={{ width: percent(guns / (h.slots || 1), 3) }} />
                   </div>
@@ -270,7 +267,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                   <Numeric label="Starter thrusters" value={Math.min(starter, thrusters)} max={thrusters} onChange={setStarter} />
                   <Numeric label="Seconds per fuel" value={seconds} step={0.1} max={86400} optional onChange={setSeconds} />
                 </div>
-                <p class="note">Use the fuel duration at your usual throttle. Starter thrusters need no fuel.</p>
+                <p class="note">Starter thrusters need no fuel. For powered thrusters, use the duration at your usual throttle.</p>
                 <details class="more">
                   <summary>How hull size affects speed</summary>
                   <p class="note">
@@ -353,6 +350,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     </span>
                     <input
                       type="range"
+                      style={{ "--level": percent(capacity ? Math.min(matrix, capacity) / capacity : 0) }}
                       min={0}
                       max={capacity}
                       disabled={!capacity}
@@ -522,61 +520,98 @@ function Calculator({ onReset }: { onReset: () => void }) {
               </div>
             )}
           </section>
-          <section class="panel stack" id="supplies">
-            <div class="spread">
-              <h2>Fight supplies</h2>
-              <Numeric label="Minutes" value={minutes} max={600} onChange={setMinutes} />
+          <div class="results">
+            {" "}
+            <div class="panel summary">
+              <dl class="facts across" aria-live="polite">
+                <div>
+                  <dt>Cannons</dt>
+                  <dd>{valid ? guns : "N/A"}</dd>
+                </div>
+                <div>
+                  <dt>Shield HP</dt>
+                  <dd>{validSetup ? count(s.health) : "N/A"}</dd>
+                </div>
+                <div>
+                  <dt>Average DPS</dt>
+                  <dd>{dps}</dd>
+                </div>
+              </dl>
+              <a class="button supply-link" href="#supplies">
+                Supplies
+              </a>
+              <label class="check">
+                <input type="checkbox" checked={warp} onChange={(e) => setWarp(e.currentTarget.checked)} />
+                Emergency warp
+              </label>
             </div>
-            {!validSetup ? (
-              <p class="muted">Fix the ship setup to calculate supplies.</p>
-            ) : items.failed ? (
-              <Failed what="Supply recipes" retry={items.retry} />
-            ) : !items.byId ? (
-              <BoneRows rows={6} />
-            ) : (
-              <>
-                <Facts
-                  rows={parts.map(
-                    ([id, n]) =>
-                      [
-                        <ItemLabel item={items.byId!.get(id)} id={id} />,
-                        n === null ? (
-                          <button
-                            class="edit-link"
-                            onClick={() => {
-                              setTab(id === 6 ? "hull" : "guns");
-                              requestAnimationFrame(() =>
-                                document.querySelector<HTMLInputElement>('.settings input[placeholder="Unknown"]')?.focus(),
-                              );
-                            }}
-                          >
-                            Set rate
-                          </button>
-                        ) : (
-                          count(n)
-                        ),
-                      ] as [ComponentChildren, ComponentChildren],
-                  )}
-                />
-                <h3>Crafting materials</h3>
-                <Facts
-                  rows={[1, 2].map(
-                    (id) =>
-                      [
-                        <ItemLabel item={items.byId!.get(id)} />,
-                        w.ammo === null || (id === 2 && power === null)
-                          ? `At least ${count(raw?.[id] ?? 0)}`
-                          : count(raw?.[id] ?? 0),
-                      ] as [ComponentChildren, ComponentChildren],
-                  )}
-                />
-                <p class="note">
-                  Materials cover ammo, boosters and thruster fuel. Shield fuel assumes constant use
-                  {matrix && capacity ? " and renewed puzzles every 30 seconds" : ""}.
-                </p>
-              </>
+            {(!validSetup || warp) && (
+              <p role="status" class="warn">
+                {!valid
+                  ? "Enter a positive width and height."
+                  : !fit
+                    ? "The shield equipment needs more room than this hull has."
+                    : s.generators !== s.usableGenerators
+                      ? "Add a tank to every bank with a generator."
+                      : "Emergency warp halves firing speed and reduces generator output and thrust by 25%."}
+              </p>
             )}
-          </section>
+            <section class="panel stack" id="supplies">
+              <div class="spread">
+                <h2>Fight supplies</h2>
+                <Numeric label="Minutes" value={minutes} max={600} onChange={setMinutes} />
+              </div>
+              {!validSetup ? (
+                <p class="muted">Fix the ship setup to calculate supplies.</p>
+              ) : items.failed ? (
+                <Failed what="Supply recipes" retry={items.retry} />
+              ) : !items.byId ? (
+                <BoneRows rows={6} />
+              ) : (
+                <>
+                  <Facts
+                    rows={parts.map(
+                      ([id, n]) =>
+                        [
+                          <ItemLabel item={items.byId!.get(id)} id={id} />,
+                          n === null ? (
+                            <button
+                              class="edit-link"
+                              onClick={() => {
+                                setTab(id === 6 ? "hull" : "guns");
+                                requestAnimationFrame(() =>
+                                  document.querySelector<HTMLInputElement>('.settings input[placeholder="Unknown"]')?.focus(),
+                                );
+                              }}
+                            >
+                              Set rate
+                            </button>
+                          ) : (
+                            count(n)
+                          ),
+                        ] as [ComponentChildren, ComponentChildren],
+                    )}
+                  />
+                  <h3>Crafting materials</h3>
+                  <Facts
+                    rows={[1, 2].map(
+                      (id) =>
+                        [
+                          <ItemLabel item={items.byId!.get(id)} />,
+                          w.ammo === null || (id === 2 && power === null)
+                            ? `At least ${count(raw?.[id] ?? 0)}`
+                            : count(raw?.[id] ?? 0),
+                        ] as [ComponentChildren, ComponentChildren],
+                    )}
+                  />
+                  <p class="note">
+                    Materials cover ammo, boosters and thruster fuel. Shield fuel assumes constant use
+                    {matrix && capacity ? " and renewed puzzles every 30 seconds" : ""}.
+                  </p>
+                </>
+              )}
+            </section>
+          </div>
         </div>
         <details class="more">
           <summary>Calculation sources</summary>

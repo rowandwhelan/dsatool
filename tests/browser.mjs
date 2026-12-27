@@ -29,7 +29,7 @@ try {
       [
         document.documentElement,
         ...document.querySelectorAll(
-          ".scroll,.panel,.chart,.segments,.summary,.head,.readout,.farm-chart,.drop-results,.nav-inner,.board,.board a,.ship-count,td,th",
+          ".scroll,.panel,.chart,.segments,.summary,.head,.readout,.trace b,.trace button,.farm-chart,.drop-results,.nav-inner,.board,.board a,.ship-count,td,th",
         ),
       ]
         .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
@@ -58,6 +58,9 @@ try {
       assert.equal(await el("main [role=alert]").count(), 0, path);
       await layout();
       if (path === "/") {
+        const links = el("#rail nav a:visible");
+        assert.equal(await links.count(), 8);
+        assert.ok(await links.evaluateAll((list) => list.every((link) => link.getBoundingClientRect().height >= 44)));
         for (const board of ["Ammo use", "Most collected"]) {
           await select(board);
           await ready();
@@ -78,8 +81,66 @@ try {
     console.log("Layout passed at", width);
   }
 
+  // Loading ship reports should leave the already usable ranking tabs in place.
+  await page.setViewportSize({ width: 320, height: 844 });
+  const shipDays = "**/data/economy/days.json";
+  const shipCounts = "**/data/economy/ships.json";
+  let resume;
+  const paused = new Promise((resolve) => {
+    resume = resolve;
+  });
+  await page.route(shipDays, async (route) => {
+    await paused;
+    await route.fulfill({ json: ["2026-03-01", "2026-03-07", "2026-03-08", "2026-03-10"] });
+  });
+  await page.route(shipCounts, (route) => route.fulfill({ json: [900, 1100, 1200, 1000] }));
+  await page.goto("/?range=7");
+  await el(".board a").first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const rankingTop = async () => (await el(".ranking").boundingBox()).y;
+  const loadingTop = await rankingTop();
+  resume();
+  await ready();
+  assert.ok(Math.abs((await rankingTop()) - loadingTop) < 1, "Rankings moved after ship counts loaded");
+  assert.equal(await el(".daily-change").count(), 0);
+  assert.equal(await el(".activity .chart").getAttribute("aria-valuemax"), "3");
+  await el(".activity .chart").press("ArrowLeft");
+  assert.match(await el(".daily-change").innerText(), /100 more/);
+  await page.unroute(shipDays);
+  await page.unroute(shipCounts);
+  await page.setViewportSize({ width: 1366, height: 844 });
   await visit("/");
   const activity = el(".activity .chart");
+  // Count visible columns in the canvas, independently of the highlight overlay.
+  const painted = await activity.locator("canvas").evaluate((canvas) => {
+    const ctx = canvas.getContext("2d");
+    const rgb = getComputedStyle(document.documentElement).getPropertyValue("--column").trim();
+    const sample = document.createElement("canvas").getContext("2d");
+    sample.fillStyle = rgb;
+    sample.fillRect(0, 0, 1, 1);
+    const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let prev = false,
+      runs = 0;
+    for (let x = 0; x < canvas.width; x++) {
+      let filled = false;
+      for (let p = x * 4; p < pixels.length; p += 4 * canvas.width) {
+        if (pixels[p] === r && pixels[p + 1] === g && pixels[p + 2] === b && pixels[p + 3] === 255) {
+          filled = true;
+          break;
+        }
+      }
+      if (filled && !prev) runs++;
+      prev = filled;
+    }
+    return runs;
+  });
+  assert.ok(painted > 1, "Only the selected day was visible");
+  const selectedColumn = el(".active-column");
+  const initialX = (await selectedColumn.boundingBox()).x;
+  await activity.press("Home");
+  assert.ok((await selectedColumn.boundingBox()).x < initialX);
+  await activity.press("End");
   for (const [label, length] of [
     ["7 days", 7],
     ["1 year", 365],
@@ -151,6 +212,14 @@ try {
   await button("Close menu").waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await page.evaluate(() => document.activeElement.id), "open-menu");
+  await button("Increase Width").click();
+  assert.equal(await page.getByLabel("Width", { exact: true }).inputValue(), "31");
+  await button("Decrease Width").click();
+  assert.equal(await page.getByLabel("Width", { exact: true }).inputValue(), "30");
+  await button("Increase Thrusters").click();
+  assert.equal(await el(".summary dd").first().innerText(), "27");
+  await button("Decrease Thrusters").click();
+  assert.equal(await el(".summary dd").first().innerText(), "28");
   await page.getByLabel("Width", { exact: true }).fill("0");
   assert.match(await el(".summary").innerText(), /N\/A/);
   await button("Reset").click();
@@ -160,14 +229,14 @@ try {
   assert.equal(await el(".summary dd").last().innerText(), "0");
   await fire.press("End");
   await el(".settings select").last().selectOption("betaSniper");
-  await page.getByLabel("Bounces").fill("2");
+  await page.getByLabel("Bounces", { exact: true }).fill("2");
   assert.equal(await el(".summary dd").last().innerText(), "2,333 to 3,733");
   await page.getByLabel(/within 2 world/).check();
   assert.equal(await el(".summary dd").last().innerText(), "700 to 1,400");
   await layout();
   await select("Shields");
   await button("Add battery").click();
-  await page.getByLabel("Tanks 2").fill("4");
+  await page.getByLabel("Tanks 2", { exact: true }).fill("4");
   await page.getByLabel("Active projectors").selectOption("1");
   assert.equal(await el(".summary dd").nth(1).innerText(), "9,000");
   await page.getByLabel(/Generator use/).press("Home");
@@ -210,6 +279,10 @@ try {
   await el(".price-head details[open] .note").first().waitFor();
   await layout();
   await el(".price-head summary").click();
+  await page.evaluate(() => scrollTo(0, 600));
+  const sticky = await el("thead").boundingBox();
+  assert.ok(Math.abs(sticky.y - (await el(".mobile").boundingBox()).height) < 2);
+  await page.evaluate(() => scrollTo(0, 0));
   await page.getByRole("searchbox").fill("Explosives");
   await el("tbody tr").first().waitFor();
   assert.doesNotMatch(await el("main").innerText(), /No items match/);
@@ -220,11 +293,19 @@ try {
   assert.equal(await page.getByRole("searchbox").inputValue(), "Explosives");
   await page.getByRole("searchbox").fill("impossible item xyz");
   assert.match(await el("main").innerText(), /No items match/);
+  await button("Clear search").click();
+  assert.equal(await page.getByRole("searchbox").inputValue(), "");
+  assert.equal(await page.evaluate(() => document.activeElement.type), "search");
   await visit("prices/?item=1");
   await el(".converter").waitFor();
-  assert.ok((await el(".panel h2").first().boundingBox()).y < 350);
+  assert.ok((await el(".quote h1").first().boundingBox()).y < 350);
   await page.getByLabel("Item quantity").fill("50");
-  assert.match(await el("output").innerText(), /flux/);
+  const converted = await page.getByLabel("Flux amount").inputValue();
+  assert.ok(Number(converted) > 0);
+  await page.getByLabel("Flux amount").fill(String(Number(converted) * 2));
+  assert.ok(Math.abs(Number(await page.getByLabel("Item quantity").inputValue()) - 100) < 1);
+  await page.getByLabel("Flux amount").fill("");
+  assert.equal(await page.getByLabel("Item quantity").inputValue(), "");
   await layout();
   console.log("Price drill down passed");
 

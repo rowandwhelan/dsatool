@@ -238,7 +238,7 @@
     gap: 6px;
   }
   .ship-results th:last-child {
-    padding-inline-end: 27px;
+    padding-inline-end: 30px;
   }
 }
 @media (max-width: 540px) {
@@ -256,7 +256,7 @@
   }
   .ship-results td:nth-child(2) {
     grid-area: 2 / 1;
-    padding: 0 0 8px 28px;
+    padding: 0 0 8px 32px;
     font-size: 12px;
   }
   .ship-results td:last-child {

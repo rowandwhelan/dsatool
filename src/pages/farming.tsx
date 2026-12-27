@@ -141,6 +141,7 @@ function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops:
   rows.sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1));
   const max = metric === "picked" ? 1 : (rows[0]?.[metric] ?? 0);
   const labels = { daily: "Dropped per day", picked: "Picked up", average: "Per kill" };
+  const titles = { daily: "Per day", picked: "Picked up", average: "Per kill" };
   const others = (["daily", "picked", "average"] as const).filter((m) => m !== metric && (m !== "average" || perBot));
   const total = rows.reduce((sum, r) => sum + r.total, 0);
   const grabbed = rows.reduce((sum, r) => sum + r.grabbed, 0);
@@ -197,9 +198,9 @@ function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops:
         <div class="farm-row loot-head" aria-hidden="true">
           <span>{by === "source" ? "Source" : "Zone"}</span>
           {others.map((key) => (
-            <span key={key}>{labels[key]}</span>
+            <span key={key}>{titles[key]}</span>
           ))}
-          <span>{labels[metric]}</span>
+          <span>{titles[metric]}</span>
         </div>
         <ol>
           {rows.map((r) => {

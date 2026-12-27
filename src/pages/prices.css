@@ -1,0 +1,163 @@
+.price-head.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.price-head > * {
+  grid-area: 1/1;
+}
+.price-head h1 {
+  width: fit-content;
+  z-index: 1;
+}
+.price-head summary {
+  padding-block: 7px;
+  width: fit-content;
+  margin-left: auto;
+  font-size: 13px;
+}
+.price-head .stack {
+  gap: 8px;
+  padding: 16px;
+  background: var(--panel);
+  border-radius: 6px;
+}
+.market .back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  min-height: 32px;
+}
+.market .back:hover {
+  color: var(--accent);
+}
+.quote {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 34%);
+  gap: clamp(24px, 4vw, 56px);
+  align-items: start;
+  animation: appear 0.16s ease-out;
+}
+.quote-main h1 .item {
+  font-weight: 650;
+}
+.quote-main h1 img {
+  width: 36px;
+  height: 36px;
+}
+.quote-main .plot {
+  padding: 18px 6px 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.quote-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--muted);
+}
+.quote-value b {
+  font-size: 24px;
+  color: var(--accent);
+  letter-spacing: -0.6px;
+}
+.quote-value time,
+.quote-value span {
+  font-size: 13px;
+  margin-left: auto;
+}
+.plot .quote-value {
+  padding: 0 14px 12px;
+}
+.quote .goods {
+  gap: 12px 20px;
+  margin-top: 14px;
+}
+.quote .button {
+  color: var(--text);
+}
+.quote .button svg {
+  color: var(--muted);
+}
+.quote-side {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.quote-side .facts > div {
+  padding-block: 14px;
+}
+.converter {
+  display: grid;
+  gap: 16px;
+}
+.converter > div {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: end;
+}
+.converter svg {
+  margin-bottom: 11px;
+  color: var(--muted);
+}
+.converter input[type="number"] {
+  min-height: 40px;
+  appearance: textfield;
+  font-size: 16px;
+}
+.converter input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.converter .warn {
+  font-size: 13px;
+}
+@media (max-width: 810px) {
+  .quote {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .quote .quote-main {
+    display: contents;
+  }
+  .quote .actions {
+    order: 1;
+  }
+  .quote .button {
+    font-size: 13px;
+    flex: auto;
+    padding-inline: 6px;
+  }
+  .quote-side {
+    gap: 12px;
+  }
+  .quote-value {
+    font-size: 13px;
+  }
+  .plot .quote-value {
+    padding-inline: 8px;
+  }
+  .quote-value b {
+    font-size: 20px;
+  }
+  .quote-side .facts > div {
+    padding-block: 10px;
+    font-size: 13px;
+  }
+  .converter {
+    gap: 10px;
+  }
+  .converter h2 {
+    font-size: 16px;
+  }
+  .market .back {
+    font-size: 13px;
+  }
+  .market .note {
+    font-size: 12px;
+  }
+}
