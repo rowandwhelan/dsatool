@@ -4,21 +4,45 @@ import { defineConfig, type Plugin } from "vite";
 
 const PAGES = ["calculator", "blueprint", "prices", "economy", "drops", "farming", "weapons", "ships", "resources", "changelog"];
 const NAV = [
-  ["calculator", "Calculator"],
-  ["blueprint", "Blueprint cost"],
-  ["prices", "Prices"],
-  ["economy", "Economy"],
-  ["drops", "Drops"],
-  ["farming", "Farming"],
-  ["weapons", "Weapons"],
-  ["ships", "Ships"],
+  ["", [["home", "Overview", "layout-dashboard"]]],
+  [
+    "Ship tools",
+    [
+      ["calculator", "Calculator", "calculator"],
+      ["blueprint", "Blueprint cost", "drafting-compass"],
+      ["ships", "Ship lookup", "scan-search"],
+    ],
+  ],
+  [
+    "Market",
+    [
+      ["prices", "Prices", "tags"],
+      ["economy", "Economy", "chart-no-axes-combined"],
+    ],
+  ],
+  [
+    "Field guide",
+    [
+      ["farming", "Farming", "pickaxe"],
+      ["drops", "Drops", "package-open"],
+      ["weapons", "Weapons", "crosshair"],
+    ],
+  ],
+  [
+    "",
+    [
+      ["resources", "Resources", "book-open"],
+      ["changelog", "Changelog", "history"],
+    ],
+  ],
 ] as const;
-const icon = (name: string) => readFileSync(resolve(import.meta.dirname, `node_modules/lucide-static/icons/${name}.svg`), "utf8").replace(/<!--.*?-->/s, "");
+const icon = (name: string) =>
+  readFileSync(resolve(import.meta.dirname, `node_modules/lucide-static/icons/${name}.svg`), "utf8").replace(/<!--.*?-->/s, "");
 
 const HEAD = `
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#181a18" />
+    <meta name="theme-color" content="#101514" />
     <link rel="icon" type="image/png" href="/images/diamondWrench.png" />`;
 const ANALYTICS = `
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-QJ031LC0LP"></script>
@@ -35,11 +59,30 @@ function shell(production: boolean): Plugin {
       order: "pre",
       handler(html) {
         const page = /data-page="(\w+)"/.exec(html)?.[1];
-        const links = NAV.map(([key, label]) => `<li><a href="/${key}/"${key === page ? ' aria-current="page"' : ""}>${label}</a></li>`).join("");
+        const brand = `<a href="/" class="brand"><img src="/images/diamondWrench.png" width="30" height="30" alt="">DSA Tool</a>`;
+        const links = NAV.map(
+          ([title, entries]) =>
+            `<div>${title ? `<h2>${title}</h2>` : ""}${entries
+              .map(
+                ([key, label, svg]) =>
+                  `<a href="${key === "home" ? "/" : "/" + key + "/"}"${key === page ? ' aria-current="page"' : ""}>${icon(svg)}${label}</a>`,
+              )
+              .join("")}</div>`,
+        ).join("");
         return html
           .replace("<!--head-->", HEAD + (production ? ANALYTICS + (page === "home" ? ADS : "") : ""))
-          .replace("<!--header-->", `<header class="top"><a class="brand" href="/">DSA Tool</a><nav aria-label="Tools"><ul>${links}</ul></nav><details class="menu"><summary aria-label="Menu">${icon("menu")}</summary><ul>${links}</ul></details></header>`)
-          .replace("<!--footer-->", `<footer class="bottom"><p>Not affiliated with drednot.io. Game icons and data belong to its developer.</p><ul><li><a href="/resources/">Resources</a></li><li><a href="/changelog/">Changelog</a></li><li><a href="/privacyPolicy.html">Privacy</a></li><li><a href="mailto:contact@dsatool.com">contact@dsatool.com</a></li></ul></footer>`);
+          .replace(
+            "<!--header-->",
+            `<a class="skip" href="#content">Skip to content</a>
+            <header class="mobile"><button class="icon-button" id="open-menu" aria-label="Menu" aria-controls="rail" aria-expanded="false">${icon("menu")}</button>${brand}</header>
+            <div id="shade" hidden></div>
+            <aside id="rail"><div class="mast">${brand}<button id="close-menu" class="icon-button" aria-label="Close menu">${icon("x")}</button></div>
+            <nav aria-label="Tools">${links}</nav></aside><div id="content"><script type="module" src="/src/shell.ts"></script>`,
+          )
+          .replace(
+            "<!--footer-->",
+            `<footer class="bottom"><p>Independent fan tool. Game art and data by <a href="https://drednot.io/">drednot.io</a>.</p><a href="/privacyPolicy.html">Privacy</a><a href="mailto:contact@dsatool.com">Contact</a></footer></div>`,
+          );
       },
     },
   };
