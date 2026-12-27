@@ -6,8 +6,8 @@ import { MAX_COMMANDS, decodeBlueprint, materials, type Blueprint } from "../lib
 import { count, flux } from "../lib/format.ts";
 import { fluxValues, total } from "../lib/value.ts";
 
-/** Building with an RCD uses about 1 flux for each 10 parts of a blueprint. Measured in 2024. */
-const RCD_FLUX = 0.1;
+/** The original calculator estimated one flux per ten build commands. */
+const COMMANDS_PER_FLUX = 10;
 
 function Result({ bp, items, byId, prices }: { bp: Blueprint; items: Item[]; byId: Map<number, Item>; prices: PriceData }) {
   const values = fluxValues(items, prices);
@@ -28,16 +28,17 @@ function Result({ bp, items, byId, prices }: { bp: Blueprint; items: Item[]; byI
     </section>
   );
   const worth = total(bp.items, values);
-  const rcd = Math.floor(bp.commands * RCD_FLUX);
+  const rcd = Math.floor(bp.commands / COMMANDS_PER_FLUX);
   return (
     <div class="stack">
       <section class="panel">
         <dl class="facts across">
           <div><dt>Value of all items</dt><dd>{worth.unpriced ? "At least " : ""}{flux(worth.flux)} flux</dd></div>
-          <div><dt>Flux to build it with an RCD</dt><dd>{count(rcd)}</dd></div>
+          <div><dt>Estimated RCD fuel</dt><dd>{count(rcd)} flux</dd></div>
           <div><dt>Size</dt><dd>{bp.width} by {bp.height} blocks</dd></div>
           <div><dt>Build commands</dt><dd class={bp.commands > MAX_COMMANDS ? "warn" : ""}>{count(bp.commands)}{bp.commands > MAX_COMMANDS && `, but the game allows ${count(MAX_COMMANDS)}`}</dd></div>
         </dl>
+        <p class="note" style={{ marginTop: "12px" }}>The fuel estimate uses the original calculator's rate of 1 flux per 10 build commands. A command can place several blocks.</p>
       </section>
       <div class="two">
         {list("Items", bp.items)}

@@ -70,6 +70,7 @@ export interface Price {
   id: number;
   /** Flux for one item. */
   flux: number;
+  /** Half of the recent trades are between these two. */
   low: number;
   high: number;
   /** Different pairs of ships whose trades agree with this price. */
@@ -83,11 +84,11 @@ export interface PriceData {
   prices: Price[];
   /** Items that were traded, but not enough to give a price. */
   thin: { id: number; traders: number }[];
-  /** Two-way exchanges in the log, and how many of them are likely trades. */
+  /** Two-way exchanges in Freeport, and how many of them are likely trades. */
   exchanges: number;
   trades: number;
-  /** Typical gap between the prices from two random halves of the traders. 0.07 means 7%. */
-  halvesDiffer: number;
+  /** Typical gap between a price and the median sale in the next two weeks, in past periods. 0.14 means 14%. */
+  pastError: { cases: number; typical: number | null };
   history: { days: string[]; flux: Record<string, (number | null)[]> };
 }
 

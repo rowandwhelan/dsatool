@@ -27,6 +27,7 @@ export function LineChart({ days, series, log = false, format = compact, axis: a
   const [tip, setTip] = useState<{ at: number; left: number; flip: boolean } | null>(null);
 
   useEffect(() => {
+    setTip(null);
     const el = box.current!;
     const grid = { stroke: css("--line"), width: 1 };
     const axis = { stroke: css("--muted"), font: '12px "Rubik Variable", sans-serif', grid, ticks: { show: false } };
@@ -46,7 +47,7 @@ export function LineChart({ days, series, log = false, format = compact, axis: a
         },
         scales: { y: log ? { distr: 3 } : { range: (_, min, max) => (min === null ? [0, 1] : [0, (max || 1) * 1.08]) } },
         axes: [{ ...axis, grid: { show: false } }, { ...axis, size: 58, values: (_, ticks) => ticks.map((t) => (t === null ? "" : axisFormat(t))) }],
-        series: [{}, ...series.map((s) => ({ stroke: css(`--series-${s.slot}`), width: 2, points: { show: days.length < 3 } }))],
+        series: [{}, ...series.map((s) => ({ stroke: css(`--series-${s.slot}`), width: 2, points: { show: days.length < 3 || (s.values.includes(null) && days.length <= 60) } }))],
         hooks: {
           setCursor: [
             (u) => {
@@ -82,7 +83,7 @@ export function LineChart({ days, series, log = false, format = compact, axis: a
       )}
       <div class="chart" role="img" aria-label={label} style={{ height: `${height}px` }}>
         <div ref={box} />
-        {tip && (
+        {tip && tip.at < days.length && (
           <div class="tip" style={tip.flip ? { right: `calc(100% - ${tip.left - 12}px)` } : { left: `${tip.left + 12}px` }}>
             <p>{day(days[tip.at]!)}</p>
             {series.map((s) => (

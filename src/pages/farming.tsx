@@ -55,8 +55,8 @@ function Farming() {
                       ...(by === "source" ? [{ key: "src", label: "From", cell: (r: (typeof rows)[number]) => sourceName(r.src!), sort: (r: (typeof rows)[number]) => sourceName(r.src!) }] : []),
                       { key: "total", label: "Per day", num: true, cell: (r) => compact(Math.round((r.total / data.days) * 10) / 10), sort: (r) => r.total },
                       { key: "bar", label: "", wide: true, cell: (r) => <Meter share={r.total / most} /> },
-                      { key: "taken", label: "Picked up", num: true, cell: (r) => percent(r.grabbed / r.total), sort: (r) => r.grabbed / r.total },
-                      ...(by === "source" ? [{ key: "kill", label: "Per kill", num: true, wide: true, cell: (r: (typeof rows)[number]) => { const n = item && perKill(tables, r.src!, r.zone, item.name); return n ? compact(Number(n.toPrecision(2))) : ""; }, sort: (r: (typeof rows)[number]) => (item && perKill(tables, r.src!, r.zone, item.name)) || null }] : []),
+                      { key: "taken", label: "Picked up", num: true, wide: by === "source", cell: (r) => percent(r.grabbed / r.total), sort: (r) => r.grabbed / r.total },
+                      ...(by === "source" ? [{ key: "kill", label: "Per kill", num: true, cell: (r: (typeof rows)[number]) => { const n = item && perKill(tables, r.src!, r.zone, item.name); return n ? compact(Number(n.toPrecision(2))) : ""; }, sort: (r: (typeof rows)[number]) => (item && perKill(tables, r.src!, r.zone, item.name)) || null }] : []),
                     ]}
                   />
                 )}

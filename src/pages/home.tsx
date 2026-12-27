@@ -7,8 +7,8 @@ const TOOLS = [
   ["calculator", "Calculator", "Shields, cannons, ammo and thrusters for a ship design"],
   ["blueprint", "Blueprint cost", "Items, materials and flux value of a blueprint"],
   ["prices", "Prices", "What items sell for, from real trades"],
-  ["economy", "Economy", "How many of each item exist, day by day"],
-  ["drops", "Drops", "Drop rates for every bot"],
+  ["economy", "Economy", "Item counts on active ships, day by day"],
+  ["drops", "Drops", "What bots drop and how often"],
   ["farming", "Farming", "The zones and bots that give the most of an item"],
   ["weapons", "Weapons", "What players shoot with, and how often they hit"],
   ["ships", "Ships", "What a ship holds, and where its items came from and went"],
@@ -23,7 +23,7 @@ function Home() {
     <>
       <div class="head">
         <h1>Tools for drednot.io</h1>
-        <p class="muted">{meta.data ? `Game data up to ${day(meta.data.latest)}` : "\u00a0"}</p>
+        <p class="muted">{meta.data ? `Game data from ${day(meta.data.latest)}` : "\u00a0"}</p>
       </div>
       <div class="home">
         <section class="panel">

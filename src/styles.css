@@ -67,7 +67,7 @@ textarea { width: 100%; padding: 10px; resize: vertical; font-family: ui-monospa
 .search { position: relative; flex: 1 1 220px; max-width: 340px; }
 .search svg { position: absolute; left: 11px; top: 10px; width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
 .search input { width: 100%; padding-left: 38px; }
-.segments { display: inline-flex; padding: 3px; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.segments { display: inline-flex; flex-wrap: wrap; padding: 3px; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
 .segments label { position: relative; }
 .segments input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .segments span { display: block; padding: 4px 11px; border-radius: 5px; color: var(--muted); white-space: nowrap; }
@@ -76,6 +76,7 @@ textarea { width: 100%; padding: 10px; resize: vertical; font-family: ui-monospa
 .check { display: inline-flex; align-items: center; gap: 8px; }
 
 .scroll { overflow-x: auto; }
+.narrow { display: none; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 9px 10px; text-align: left; vertical-align: middle; }
 th { color: var(--muted); font-weight: 500; font-size: 13px; white-space: nowrap; border-bottom: 1px solid var(--line); }
@@ -121,7 +122,7 @@ caption { padding: 16px 0 4px 10px; color: var(--muted); font-size: 13px; text-a
 .icon-button:disabled { opacity: 0.35; cursor: default; }
 .icon-button svg { width: 18px; height: 18px; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
 .side { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: start; }
@@ -185,6 +186,7 @@ details.more[open] summary { margin-bottom: 10px; }
   .side, .two { grid-template-columns: 1fr; }
   .list { max-height: 230px; }
   .wide { display: none; }
+  .narrow { display: inline; }
   th, td { padding: 9px 6px; }
   .tools a { grid-template-columns: 1fr; gap: 0; }
   .search { max-width: none; flex-basis: 100%; }

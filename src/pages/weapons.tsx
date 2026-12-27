@@ -3,7 +3,7 @@ import { mount, Bone, BoneRows, Head, Meter, Ready, Segments, Table } from "../u
 import { LineChart } from "../ui/chart.tsx";
 import { useData } from "../ui/data.ts";
 import type { WeaponDay } from "../lib/types.ts";
-import { compact, percent } from "../lib/format.ts";
+import { compact, day, percent } from "../lib/format.ts";
 import { usage, type GroupBy } from "../lib/weapons.ts";
 
 const RANGES = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["all", "All"]] as const;
@@ -48,7 +48,7 @@ function Stats({ all }: { all: WeaponDay[] }) {
             { key: "ship", label: "Hits on ships", num: true, wide: true, cell: (r) => (r.ship + r.bot ? percent(r.ship / (r.ship + r.bot)) : ""), sort: (r) => (r.ship + r.bot ? r.ship / (r.ship + r.bot) : null) },
           ]}
         />
-        <p class="note" style={{ marginTop: "14px" }}>The game counts shots since June 3, 2026. Most shots are at bots, so the hit rate does not show how good an ammo is against players.</p>
+        <p class="note" style={{ marginTop: "14px" }}>Records start on {day(all[0]!.day)}. Hit rate includes hits on both bots and ships.</p>
       </section>
     </div>
   );
@@ -59,7 +59,7 @@ function Weapons() {
     <>
       <Head title="Weapon stats">What all players shoot with, and how often they hit.</Head>
       <Ready<[WeaponDay[]]> need={[data]} what="Weapon stats" bone={<div class="stack"><Bone height={38} width="420px" /><Bone height={370} /><div class="panel"><BoneRows rows={10} /></div></div>}>
-        {(all) => <Stats all={all} />}
+        {(all) => all.length ? <Stats all={all} /> : <p class="muted">No shots were recorded.</p>}
       </Ready>
     </>
   );

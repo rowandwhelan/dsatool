@@ -17,4 +17,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: bash pipeline/restore.sh
+      - run: npm run data:snapshot
       - run: npm run build
+      - name: Check the daily refresh against the game servers
+        run: npm run data

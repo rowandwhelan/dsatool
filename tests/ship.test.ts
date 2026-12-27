@@ -31,6 +31,11 @@ describe("shields", () => {
     expect(shields({ ...base, batteries }).fuelPerMinute).toBeCloseTo(8.28, 2);
     expect(shields({ ...base, batteries, fuel: "boosters" }).fuelPerMinute).toBeCloseTo(82.8, 1);
   });
+  it("burns fuel at rest only for the leak that free regeneration does not cover", () => {
+    expect(one(20, 10).idleFuelPerMinute).toBe(0);
+    expect(one(20, 30).idleFuelPerMinute).toBeCloseTo(2.4);
+    expect(one(1, 40).idleFuelPerMinute).toBeCloseTo(1.2);
+  });
   it("says when the leak is larger than the output", () => {
     expect(one(0, 9).refill).toBeGreaterThan(0);
     expect(one(0, 10).refill).toBeNull();
@@ -62,6 +67,10 @@ describe("weapons", () => {
     expect(w).toMatchObject({ ammo: 5600, iron: 1400, explosives: 1400, fabricators: 2, loadersPerCannon: 1 });
   });
   it("saves two thirds of the ammo with obtuse cannons", () => expect(weapons({ ...input, cannon: "obtuse" }).ammo).toBe(1400));
+  it("shows zero supplies without a minus sign when no cannons fit", () => {
+    const result = weapons({ ...input, count: 0 });
+    for (const amount of [result.ammo, result.iron, result.explosives, result.fabricators]) expect(amount).toBe(0);
+  });
   it("needs more loaders for faster cannons", () => {
     expect(weapons({ ...input, cannon: "acute" }).loadersPerCannon).toBe(2);
     expect(weapons({ ...input, cannon: "machine" }).loadersPerCannon).toBe(3);

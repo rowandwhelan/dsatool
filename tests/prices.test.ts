@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readDay, type Exchange, type LogRow } from "../pipeline/exchanges.ts";
-import { FLUX, estimate, findTrades as find, halvesDiffer, solve as solveAll, tradeChance } from "../pipeline/prices.ts";
+import { FLUX, countTwoWay, estimate, findTrades as find, pastError, solve as solveAll, tradeChance } from "../pipeline/prices.ts";
 import type { Item } from "../src/lib/types.ts";
 
 const NOW = 1_800_000_000;
@@ -41,9 +41,26 @@ describe("reading the log", () => {
     expect(exchanges.filter((e) => !e.loot)).toHaveLength(1);
     expect(farmed).toEqual({ A: { 2: 64 } });
   });
+  it("keeps each realm and zone separate even within the same five minutes", () => {
+    const { exchanges } = readDay([
+      row(0, "{A}", "{B}", 1, 100),
+      { ...row(15, "{B}", "{A}", 5, 200), serv: 1 },
+      { ...row(25, "{B}", "{A}", 5, 10), zone: "Raven" },
+      row(40, "{B}", "{A}", 5, 4),
+    ]);
+    expect(exchanges).toHaveLength(3);
+    expect(countTwoWay(exchanges)).toBe(1);
+    expect(findTrades(exchanges, NOW)).toMatchObject([{ a: [[1, 100]], b: [[5, 4]], group: "few one flux" }]);
+  });
 });
 
 describe("choosing trades", () => {
+  it("ignores Ephemeral history when judging an otherwise independent sale", () => {
+    const sale = deal("A", "B", { 1: 100 }, { 5: 4 });
+    const other = [deal("A", "B", { 1: 500 }, {}, { serv: 1 }), { ...sale, serv: 1 }];
+    expect(findTrades([sale, ...other], NOW)).toEqual(findTrades([sale], NOW));
+    expect(countTwoWay([sale, ...other])).toBe(1);
+  });
   it("drops one-way gifts, items that go both ways, loot, the Ephemeral realm and other zones", () => {
     const x = { 1: 100 }, y = { 5: 4 };
     const kept = findTrades([
@@ -97,7 +114,40 @@ describe("solving prices", () => {
     expect(thin).toEqual([{ id: 305, traders: 1 }]);
     for (const p of prices) expect(p.low <= p.flux && p.flux <= p.high).toBe(true);
   });
-  it("gets nearly the same prices from two halves of the traders", () => {
-    expect(halvesDiffer(findTrades(market(300), NOW), [1, 123, 226])).toBeLessThan(0.1);
+  it("lands on the price that most players use, not between two prices", () => {
+    const sale = (i: number, flux: number) => deal(`G${i}`, `H${i}`, { 256: 1 }, { 5: flux });
+    const sales = [...Array.from({ length: 14 }, (_, i) => sale(i, 24)), ...Array.from({ length: 6 }, (_, i) => sale(20 + i, 15))];
+    expect(price(solve(findTrades([...market(150), ...sales], NOW)), 256)).toBeCloseTo(24, 5);
+  });
+  it("follows the market when a price changes", () => {
+    const old = market(300).map((e) => ({ ...e, time: NOW - 80 * 86_400 }));
+    const recent = Array.from({ length: 20 }, (_, i) => deal(`V${i}`, `W${i}`, { 1: 1000 }, { 5: 80 }));
+    expect(price(solve(findTrades([...old, ...recent], NOW)), 1)).toBeCloseTo(0.08, 2);
+  });
+  it("does not let one shop outvote everybody else", () => {
+    const shop = Array.from({ length: 60 }, (_, i) => deal("AAA", `S${i}`, { 256: 1 }, { 5: 9 }));
+    const others = Array.from({ length: 24 }, (_, i) => deal(`T${i}`, `U${i}`, { 256: 1 }, { 5: 3 }));
+    expect(price(solve(findTrades([...market(150), ...shop, ...others], NOW)), 256)).toBeCloseTo(3, 1);
+  });
+  it("needs several sellers before it gives a price", () => {
+    const shop = Array.from({ length: 30 }, (_, i) => deal("AAA", `S${i}`, { 256: 1 }, { 5: 9 }));
+    expect(estimate(findTrades([...market(150), ...shop], NOW), 20).prices.map((p) => p.id)).not.toContain(256);
+  });
+  it("recognizes a sale of a crafted item, but does not use it for prices", () => {
+    const loaders = deal("AA", "BB", { 240: 100 }, { 5: 32 });
+    const trades = findTrades([...market(300), ...Array.from({ length: 20 }, (_, i) => ({ ...loaders, a: `L${i}` }))], NOW);
+    const s = solveAll(trades);
+    expect(tradeChance(trades.at(-1)!, s)).toBeGreaterThan(0.5);
+    expect(price(s.prices, 1)).toBeCloseTo(0.04, 2);
+  });
+  it("checks only prices available then, against a full fortnight of later sales", () => {
+    const start = Date.parse("2026-01-01") / 1000;
+    const sales = [1, 3, 5, 8].map((n, i) => deal(`A${i}`, `B${i}`, { 1: 100 }, { 5: n }, { time: start + i }));
+    const history = { "2026-01-01": { 1: 0.05 }, "2026-01-02": { 1: 10 } };
+    const end = start + 14 * 86_400;
+    expect(pastError(sales, end - 1, ITEMS, history)).toEqual({ cases: 0, typical: null });
+    const result = pastError([...sales, ...Array(15).fill(sales[0]), { ...sales[1]!, serv: 1, a: "D" }], end, ITEMS, history);
+    expect(result.cases).toBe(1);
+    expect(result.typical).toBeCloseTo(0.25);
   });
 });

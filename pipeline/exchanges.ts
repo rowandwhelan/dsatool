@@ -51,7 +51,8 @@ export function readDay(rows: LogRow[]): DayActivity {
     if (from === dst) continue;
     const [a, b] = from < dst ? [from, dst] : [dst, from];
     // A ship that was shot is a separate event from a deal between the same two ships.
-    const key = src[2] ? `${from}>${dst}` : `${a}|${b}`;
+    const pair = src[2] ? `${from}>${dst}` : `${a}|${b}`;
+    const key = `${pair}:${row.serv}:${row.zone}`;
     let list = meetings.get(key);
     if (!list) meetings.set(key, (list = []));
     list.push({ row, from });
@@ -60,7 +61,7 @@ export function readDay(rows: LogRow[]): DayActivity {
   const exchanges: Exchange[] = [];
   for (const [key, list] of meetings) {
     list.sort((x, y) => x.row.time - y.row.time);
-    const [a, b] = key.split(/[|>]/).sort() as [string, string];
+    const [a, b] = key.split(":", 1)[0]!.split(/[|>]/).sort() as [string, string];
     let current: Exchange | null = null;
     let last = 0;
     for (const { row, from } of list) {

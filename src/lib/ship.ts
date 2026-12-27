@@ -56,7 +56,8 @@ export function shields({ batteries, swap, matrix, fuel, load }: ShieldInput) {
     /** Seconds to fill every tank from empty. Null when the leak is larger than the output. */
     refill: tanks === 0 ? 0 : refill,
     fuelPerMinute: (output * load * 60) / HP_PER[fuel],
-    idleFuelPerMinute: generators === 0 ? 0 : (leak * 60) / HP_PER[fuel],
+    /** The ship regenerates some health without fuel, and that pays for the first part of the leak. */
+    idleFuelPerMinute: (Math.min(output, Math.max(0, leak - PASSIVE_REGEN)) * 60) / HP_PER[fuel],
     /** Generators use 8 blocks and tanks 4. One third more is needed for access. */
     blocks: ((generators * 8 + tanks * 4) * 4) / 3,
   };
@@ -126,7 +127,7 @@ export const AMMO = {
 export type AmmoId = keyof typeof AMMO;
 
 /** Rounds up, but ignores floating point noise, so 1400.0000000000002 stays 1400. */
-const up = (n: number) => Math.ceil(n - 1e-6);
+const up = (n: number) => Math.max(0, Math.ceil(n - 1e-6));
 
 const LOADER_SECONDS = 1.5;
 /** One fabricator makes 4 shots each second from 1 iron and 1 explosives. */

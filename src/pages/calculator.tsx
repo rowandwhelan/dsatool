@@ -46,7 +46,7 @@ function Calculator() {
   const [unit, setUnit] = useState<Unit>("blocks");
   const [width, setWidth] = useState(30);
   const [height, setHeight] = useState(30);
-  const [thrusters, setThrusters] = useState(12);
+  const [wanted, setThrusters] = useState(12);
   const [batteries, setBatteries] = useState<Battery[]>([{ generators: 20, tanks: 10 }]);
   const [swap, setSwap] = useState(false);
   const [matrix, setMatrix] = useState(0);
@@ -58,6 +58,8 @@ function Calculator() {
   const [firing, setFiring] = useState(0.5);
   const [minutes, setMinutes] = useState(20);
 
+  // A smaller ship can have fewer places than the thrusters that were entered.
+  const thrusters = Math.min(wanted, hull(width, height, 0).slots);
   const h = hull(width, height, thrusters);
   const s = shields({ batteries, swap, matrix, fuel, load });
   const w = weapons({ cannon, ammo, count: h.cannonSlots, aiming, firing, minutes });
@@ -117,7 +119,7 @@ function Calculator() {
               ["Regeneration", s.refill === null ? "Tanks leak faster than they fill" : `${count(s.regen)} HP/s`, s.refill === null],
               ["Time to refill the tanks", s.refill === null ? "Never" : duration(s.refill), s.refill === null],
               [fuel === "cores" ? "Cores per minute" : "Boosters per minute", compact(Number(s.fuelPerMinute.toFixed(1)))],
-              ["To keep full tanks full", `${compact(Number(s.idleFuelPerMinute.toFixed(1)))} per minute`],
+              ...(s.refill === null ? [] : [["To keep tanks full", `${compact(Number(s.idleFuelPerMinute.toFixed(1)))} per minute`] as [string, string]]),
               ["Space on the ship", space > 1 ? "Does not fit" : percent(space), space > 1],
             ]}
           />

@@ -1,11 +1,11 @@
 /** Downloads new dumps and writes the JSON files that the site reads. Runs once a day. */
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PRICE_DAYS, dayState, newestDay, readMissingDays } from "./days.ts";
 import { parseDrops } from "./drops.ts";
 import type { DayActivity, Exchange } from "./exchanges.ts";
-import { estimate, findTrades, halvesDiffer, solve, tradeChance } from "./prices.ts";
+import { countTwoWay, estimate, findTrades, pastError, tradeChance } from "./prices.ts";
 import { FIRST_DAY, MissingDump, STATE, addDays, dayFile, dayRange, daysBetween, icon, pool, readState, sharedFile, writeState } from "./source.ts";
 import type { Counts, EconomyRow, EconomySeries, FarmData, FarmRow, Item, Meta, PriceData, ShipIndexRow, ShipRecord, ShipShard, WeaponDay } from "../src/lib/types.ts";
 
@@ -50,21 +50,40 @@ const sum = (to: Counts, from: Counts) => {
 const started = Date.now();
 const log = (text: string) => console.log(`${((Date.now() - started) / 1000).toFixed(1)}s  ${text}`);
 
-const latest = await newestDay();
+const summaries = (await readState<Record<string, Summary>>("summaries.json.gz")) ?? {};
+const lastKnown = Object.keys(summaries).sort().at(-1);
+const snapshot = process.argv.includes("--snapshot");
+if (snapshot && !lastKnown) throw new Error("No summaries in the saved data");
+const latest = snapshot ? lastKnown! : await newestDay();
+if (lastKnown && latest < lastKnown) throw new Error("The latest dump is older than the saved data");
+const shared = (name: string) => snapshot ? readFile(join(STATE, name), "utf8") : sharedFile(name);
 await rm(OUT, { recursive: true, force: true });
 
 // Items and drops
-const raw = JSON.parse(await sharedFile("item_schema.json")) as RawItem[];
+const schema = await shared("item_schema.json");
+const dropText = await shared("bot_drops.txt");
+const raw = JSON.parse(schema) as RawItem[];
 const items: Item[] = raw.map((i) => ({ id: i.id, name: i.name, desc: i.desc, icon: i.image, rarity: i.rarity, stack: i.max_stack, recipe: i.fab_recipe }));
-if (items.length < 100 || !items.every((i) => Number.isInteger(i.id) && i.name && i.icon)) throw new Error("item_schema.json has an unexpected shape");
-await write("items.json", items);
 const byId = new Map(items.map((i) => [i.id, i]));
-const drops = parseDrops(await sharedFile("bot_drops.txt"));
+const validItem = (i: Item) => Number.isSafeInteger(i.id) && typeof i.name === "string" && i.name.length > 0
+  && typeof i.icon === "string" && /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(i.icon)
+  && (!i.recipe || (Number.isSafeInteger(i.recipe.count) && i.recipe.count > 0 && Array.isArray(i.recipe.fabs)
+    && Array.isArray(i.recipe.input) && i.recipe.input.every((part) => byId.has(part.id) && Number.isSafeInteger(part.count) && part.count > 0)));
+if (!items.length || byId.size !== items.length || !items.every(validItem)) throw new Error("item_schema.json has an unexpected shape");
+await write("items.json", items);
+const drops = parseDrops(dropText);
+if (!snapshot) {
+  await mkdir(STATE, { recursive: true });
+  await writeFile(join(STATE, "item_schema.json"), schema);
+  await writeFile(join(STATE, "bot_drops.txt"), dropText);
+}
 await write("drops.json", drops);
 await pool([...new Set(items.map((i) => i.icon))], 8, async (image) => {
   const kept = join(STATE, "icons", `${image}.png`);
   if (!existsSync(kept)) {
-    const png = await icon(image).catch((e) => (e instanceof MissingDump ? null : Promise.reject(e)));
+    if (snapshot) return;
+    // A missing picture must not stop the daily update.
+    const png = await icon(image).catch(() => null);
     if (!png) return console.warn(`No icon for ${image}`);
     await mkdir(dirname(kept), { recursive: true });
     await writeFile(kept, png);
@@ -75,11 +94,8 @@ await pool([...new Set(items.map((i) => i.icon))], 8, async (image) => {
 });
 log(`${items.length} items, ${drops.length} drop tables`);
 
-// Daily summaries
-const summaries = (await readState<Record<string, Summary>>("summaries.json.gz")) ?? {};
-// Fills everything after the last known day, so the history has no gap if this job did not run for a while.
-const lastKnown = Object.keys(summaries).sort().at(-1) ?? "";
-const newDays = dayRange(FIRST_DAY, latest).filter((d) => !summaries[d] && (d > lastKnown || daysBetween(d, latest) < 5));
+// Catch up after outages and retry gaps between previously saved days.
+const newDays = snapshot ? [] : dayRange(FIRST_DAY, latest).filter((d) => !summaries[d]);
 await pool(newDays, 12, async (day) => {
   try {
     summaries[day] = (await dayFile(day, "summary.json")) as Summary;
@@ -87,7 +103,7 @@ await pool(newDays, 12, async (day) => {
     if (!(e instanceof MissingDump)) throw e;
   }
 });
-await writeState("summaries.json.gz", summaries);
+if (!snapshot) await writeState("summaries.json.gz", summaries);
 const days = Object.keys(summaries).sort();
 log(`${newDays.length} new summaries, ${days.length} in total`);
 
@@ -128,68 +144,81 @@ const weapons: WeaponDay[] = days.filter((d) => summaries[d]!.weapon_stats).map(
     if (slot < 0) throw new Error(`Unknown shot result: ${key}`);
     (shots[`${weapon} > ${ammo}`] ??= [0, 0, 0])[slot] = Math.round(n * 10) / 10;
   }
-  return { day, shots };
+  // A dump has the shots from the day before its date.
+  return { day: addDays(day, -1), shots };
 });
 await write("weapons.json", weapons);
 log(`economy, farming and ${weapons.length} days of weapon stats`);
 
 // Prices
-await readMissingDays(latest);
+if (!snapshot) await readMissingDays(latest);
 const oldest = addDays(latest, 1 - PRICE_DAYS);
-for (const file of await readdir(join(STATE, "days"))) if (file.slice(0, 10) < oldest) await rm(join(STATE, "days", file));
+if (!snapshot) {
+  for (const file of await readdir(join(STATE, "days"))) {
+    if (/^\d{4}-\d{2}-\d{2}\.json\.gz$/.test(file) && file.slice(0, 10) < oldest) await rm(join(STATE, "days", file));
+  }
+}
 const activity = new Map<string, DayActivity>();
 for (const day of dayRange(oldest, latest)) {
   const found = await readState<DayActivity>(dayState(day));
-  if (found) activity.set(day, found);
+  if (!found) throw new Error(`Missing activity for ${day}`);
+  activity.set(day, found);
 }
 const exchangesUpTo = (day: string): Exchange[] => [...activity].filter(([d]) => d <= day).flatMap(([, a]) => a.exchanges);
 const at = (day: string) => Date.parse(day) / 1000;
 const everything = exchangesUpTo(latest);
-const trades = findTrades(everything, at(latest), byId);
-const { prices, thin, solution, exchanges, trades: likely } = estimate(trades);
+const marketWindow = everything.filter((e) => e.time < at(latest));
+const trades = findTrades(marketWindow, at(latest), byId);
+const { prices, thin, solution, trades: likely } = estimate(trades);
+const exchanges = countTwoWay(marketWindow);
 if (prices.length < 5) throw new Error("Too few prices. The log format may have changed");
-const differ = halvesDiffer(trades, prices.map((p) => p.id));
 
-const history = (await readState<Record<string, Counts>>("price-history.json.gz")) ?? {};
-const current = Object.fromEntries(prices.map((p) => [p.id, Number(p.flux.toPrecision(4))]));
+const saved = await readState<Record<string, Counts>>("price-history.json.gz");
+if ((snapshot || saved !== null) && !Object.keys(saved ?? {}).length) throw new Error("Missing saved price history");
+const history = saved ?? {};
+const pricePoint = (estimates: typeof prices): Counts => Object.fromEntries(estimates.map((p) => [p.id, Number(p.flux.toPrecision(4))]));
 if (!Object.keys(history).length) {
   const first = [...activity.keys()][0]!;
   for (let day = addDays(latest, -HISTORY_STEP); daysBetween(first, day) >= HISTORY_WARMUP; day = addDays(day, -HISTORY_STEP)) {
-    const solved = solve(findTrades(exchangesUpTo(day), at(day), byId)).prices;
-    history[day] = Object.fromEntries(prices.filter((p) => solved.has(p.id)).map((p) => [p.id, Number(Math.exp(solved.get(p.id)!).toPrecision(4))]));
+    const earlier = exchangesUpTo(day).filter((e) => e.time < at(day));
+    history[day] = pricePoint(estimate(findTrades(earlier, at(day), byId)).prices);
+    log(`Rebuilt prices for ${day}`);
   }
 }
-history[latest] = current;
-await writeState("price-history.json.gz", history);
+history[latest] = pricePoint(prices);
+const past = pastError(everything, at(latest), byId, history);
+if (!snapshot) await writeState("price-history.json.gz", history);
 const historyDays = Object.keys(history).sort();
 await write("prices.json", {
   windowDays: PRICE_DAYS,
-  prices: prices.sort((a, b) => b.traders - a.traders),
+  prices: prices.sort((a, b) => b.trades - a.trades),
   thin: thin.sort((a, b) => b.traders - a.traders),
   exchanges,
   trades: likely,
-  halvesDiffer: differ,
+  pastError: past,
   history: { days: historyDays, flux: Object.fromEntries(prices.map((p) => [p.id, historyDays.map((d) => history[d]![p.id] ?? null)])) },
 } satisfies PriceData);
-log(`${likely} trades in ${exchanges} exchanges, ${prices.length} prices, ${thin.length} items with too few trades, halves differ ${(differ * 100).toFixed(1)}%`);
+log(`${likely} likely trades in ${exchanges} exchanges, ${prices.length} prices, ${thin.length} items without a reliable price`);
+if (past.typical !== null) log(`Median past error ${(past.typical * 100).toFixed(1)}% in ${past.cases} comparisons`);
 
-// Ships
+// Ships. A dump covers the day before its date, so a ship was last active one day before.
 const ships = (await readState<Record<string, Omit<ShipRecord, "farmed" | "transfers">>>("ships.json.gz")) ?? {};
 const firstShipDay = addDays(latest, 1 - SHIP_DAYS);
 const seen = Object.values(ships).reduce((max, s) => (s.lastSeen > max ? s.lastSeen : max), addDays(firstShipDay, -1));
+if (snapshot && seen < latest) throw new Error("Ship data is older than the latest summary");
 await pool(dayRange(addDays(seen, 1), latest), 4, async (day) => {
   try {
     for (const s of (await dayFile(day, "ships.json.gz")) as RawShip[]) {
       if ((ships[s.hex_code]?.lastSeen ?? "") < day) ships[s.hex_code] = { name: s.name, color: s.color, lastSeen: day, items: s.items };
     }
   } catch (e) {
-    if (!(e instanceof MissingDump)) throw e;
+    if (!(e instanceof MissingDump) || day === latest) throw e;
   }
 });
 for (const [hex, s] of Object.entries(ships)) if (s.lastSeen < firstShipDay) delete ships[hex];
-await writeState("ships.json.gz", ships);
+if (!snapshot) await writeState("ships.json.gz", ships);
 
-const records: Record<string, ShipRecord> = Object.fromEntries(Object.entries(ships).map(([hex, s]) => [hex, { ...s, farmed: {}, transfers: [] }]));
+const records: Record<string, ShipRecord> = Object.fromEntries(Object.entries(ships).map(([hex, s]) => [hex, { ...s, lastSeen: addDays(s.lastSeen, -1), farmed: {}, transfers: [] }]));
 const isTrade = new Set(trades.filter((t) => (tradeChance(t, solution) ?? 0) >= 0.5).map((t) => t.source));
 for (const [day, { exchanges, farmed }] of activity) {
   if (day < firstShipDay) continue;
@@ -202,12 +231,6 @@ for (const [day, { exchanges, farmed }] of activity) {
   }
 }
 
-// Most saved ships are new ones that nobody used. They all hold exactly the starter items.
-const contents = (r: ShipRecord) => JSON.stringify(Object.entries(r.items).sort());
-const copies = new Map<string, number>();
-for (const r of Object.values(records)) copies.set(contents(r), (copies.get(contents(r)) ?? 0) + 1);
-for (const [hex, r] of Object.entries(records)) if (!r.transfers.length && copies.get(contents(r))! >= 50) delete records[hex];
-
 const shards = new Map<string, ShipShard>();
 for (const [hex, record] of Object.entries(records)) {
   record.transfers.sort((x, y) => y.time - x.time);
@@ -217,4 +240,4 @@ for (const [hex, record] of Object.entries(records)) {
 }
 for (const [key, shard] of shards) await write(`ships/${key}.json`, shard);
 await write("ships/index.json", Object.entries(records).map(([hex, s]) => [hex, s.name, s.color, s.lastSeen] satisfies ShipIndexRow));
-log(`${Object.keys(records).length} used ships of ${Object.keys(ships).length}`);
+log(`${Object.keys(records).length} active ships`);

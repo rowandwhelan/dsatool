@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "data": "tsx pipeline/run.ts",
+    "data:snapshot": "tsx pipeline/run.ts --snapshot",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run"
@@ -20,7 +21,6 @@
     "uplot": "^1.6.32"
   },
   "devDependencies": {
-    "@preact/preset-vite": "^2.10.6",
     "@types/node": "^22.20.8",
     "dsabp-js": "^0.4.13",
     "lucide-static": "^1.96.0",

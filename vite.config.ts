@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import preact from "@preact/preset-vite";
 import { defineConfig, type Plugin } from "vite";
 
 const PAGES = ["calculator", "blueprint", "prices", "economy", "drops", "farming", "weapons", "ships", "resources", "changelog"];
@@ -47,7 +46,7 @@ function shell(production: boolean): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [preact(), shell(mode === "production")],
+  plugins: [shell(mode === "production")],
   publicDir: "static",
   input: ["index.html", "privacyPolicy.html", ...PAGES.map((p) => `${p}/index.html`)],
 }));

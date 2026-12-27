@@ -5,7 +5,7 @@ import type { Counts, Item, PriceData, ShipIndexRow, ShipRecord, ShipShard } fro
 import { count, day, flux, moment } from "../lib/format.ts";
 import { fluxValues, total } from "../lib/value.ts";
 
-const KINDS = { trade: "Trade", transfer: "Transfer", loot: "Loot" } as const;
+const KINDS = { trade: "Likely trade", transfer: "Transfer", loot: "Loot" } as const;
 const FILTERS = [["all", "All"], ["trade", "Trades"], ["transfer", "Transfers"], ["loot", "Loot"]] as const;
 const PAGE = 25;
 const color = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
@@ -73,7 +73,7 @@ function Ship({ hex, ship, names, byId, values, open }: { hex: string; ship: Shi
         ))}
         {moves.length > shown && <button class="button" style={{ marginTop: "14px" }} onClick={() => setShown(shown + PAGE)}>Show more ({count(moves.length - shown)} left)</button>}
       </section>
-      <p class="note">Transfers are exchanges that do not look like a trade, such as gifts and moves between ships of the same player.</p>
+      <p class="note">Transfers are exchanges that do not look like a trade, such as gifts and moves between ships of the same player. Trades on the Ephemeral realm also show as transfers, because this site has no prices for it.</p>
     </div>
   );
 }
@@ -123,7 +123,7 @@ function Ships() {
           ) : !hex ? (
             <p class="muted">Search for a ship to see what it holds, who it traded with and who took its items.</p>
           ) : known === false || !code ? (
-            <p class="muted">{`{${hex}}`} was not active in the last 30 days, or nobody used it.</p>
+            <p class="muted ship-name">{`{${hex}}`} does not appear in the last 30 days of ship records.</p>
           ) : shard.failed ? (
             <Failed what="This ship" retry={shard.retry} />
           ) : ship ? (
