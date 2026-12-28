@@ -86,7 +86,12 @@ export function hull(width: number, height: number, thrusters: number) {
   return { slots, cannonSlots: Math.max(0, slots - thrusters) };
 }
 
-/** Starter thrusters use no fuel. Only apply a measured rate to powered thrusters. */
+/**
+ * One Thruster Fuel lasts two minutes and one Explosive lasts one minute, from the community wiki:
+ * https://drednotio.fandom.com/wiki/Thruster. The game does not publish a duration.
+ */
+export const SECONDS_PER_FUEL = 120;
+/** Starter thrusters use no fuel. */
 export function thrusterFuel(powered: number, minutes: number, secondsPerFuel: number) {
   return powered === 0 || minutes === 0 ? 0 : secondsPerFuel > 0 ? powered * Math.ceil((minutes * 60) / secondsPerFuel) : null;
 }
@@ -113,12 +118,25 @@ export const AMMO = {
   betaFlak: { name: "Beta Flak", id: 401 },
 };
 export type AmmoId = keyof typeof AMMO;
+/**
+ * The game does not publish these. They come from this tool's update of July 31, 2024, after the rebalance of July 22.
+ * The wiki still shows the older values. The beta versions have no known value, so they start from the regular ammo.
+ */
+export const HITS_2024: Partial<Record<AmmoId, number>> = {
+  sniper: 150,
+  scatter: 300,
+  flak: 300,
+  punch: 75,
+  yank: 75,
+  betaScatter: 300,
+  betaFlak: 300,
+};
 export interface Hit {
   ammo: AmmoId;
   close?: boolean;
   bounces?: number;
-  /** Observed damage before any selected bounce or arming modifier. */
-  measured?: number;
+  /** Damage of one hit before any selected bounce or arming modifier. Omit to use the 2024 value. */
+  measured?: number | null;
 }
 export function damage({ ammo, close, bounces = 0, measured }: Hit) {
   switch (ammo) {
@@ -136,8 +154,8 @@ export function damage({ ammo, close, bounces = 0, measured }: Hit) {
       return [150 + bonus, 300 + bonus] as const;
     }
     default: {
-      if (!measured) return null;
-      let hit = measured;
+      let hit = measured ?? HITS_2024[ammo];
+      if (hit === undefined) return null;
       if (ammo === "sniper" && bounces > 0) hit += 150;
       if (ammo === "betaFlak" && close) hit /= 2;
       return [hit, hit] as const;

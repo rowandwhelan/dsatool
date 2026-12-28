@@ -19,6 +19,7 @@
   min-width: 0;
 }
 .readout time {
+  align-self: center;
   min-width: 12ch;
   color: var(--text);
   font-weight: 550;

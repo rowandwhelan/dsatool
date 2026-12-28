@@ -42,9 +42,13 @@
 .quote-main h1 .item {
   font-weight: 650;
 }
+.quote-main h1 .item {
+  gap: 16px;
+}
 .quote-main h1 img {
-  width: 36px;
-  height: 36px;
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
 }
 .quote-main .plot {
   padding: 18px 6px 6px;
@@ -123,6 +127,10 @@
   }
   .quote .quote-main {
     display: contents;
+  }
+  .quote-main h1 img {
+    width: 48px;
+    height: 48px;
   }
   .quote .actions {
     order: 1;

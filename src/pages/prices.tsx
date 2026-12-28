@@ -18,6 +18,8 @@ interface Row {
   trade?: Price;
 }
 const range = ({ low, high }: Price) => (flux(low) === flux(high) ? flux(low) : `${flux(low)} to ${flux(high)}`);
+/** Players quote cheap items as an amount for one flux. */
+const perFlux = (price: number) => (price > 0 && price < 0.95 ? `${compact(1 / price)} per flux` : null);
 const options = [
   ["all", "All"],
   ["traded", "Traded"],
@@ -65,7 +67,10 @@ function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<numb
   const history = data.history.flux[item.id];
   const chart = useMemo(() => {
     const start = history?.findIndex((v) => v !== null) ?? -1;
-    return { days: data.history.days.slice(start), series: [{ name: "Flux each", slot: 1, values: history?.slice(start) ?? [] }] };
+    return {
+      days: data.history.days.slice(start),
+      series: [{ name: "Flux each", slot: 1, values: history?.slice(start) ?? [] }],
+    };
   }, [history, data.history.days]);
   const price = row.flux;
   return (
@@ -87,7 +92,7 @@ function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<numb
               return (
                 <div class="quote-value">
                   <b>{value == null ? "No price" : flux(value)}</b>
-                  {value != null && "flux each"}
+                  {value != null && ["flux each", perFlux(value)].filter(Boolean).join(", ")}
                   <time>{day(chart.days[at]!)}</time>
                 </div>
               );
@@ -95,7 +100,8 @@ function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<numb
           />
         ) : price !== undefined ? (
           <div class="quote-value">
-            <b>{flux(price)}</b> flux each <span>{trade ? "No previous trades" : "Material cost"}</span>
+            <b>{flux(price)}</b> {["flux each", perFlux(price)].filter(Boolean).join(", ")}{" "}
+            <span>{trade ? "No previous trades" : "Material cost"}</span>
           </div>
         ) : (
           <p class="muted">No reliable price from Freeport trades or material costs.</p>
@@ -198,8 +204,8 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
             <summary title="How prices are calculated">Freeport, last {data.windowDays} days</summary>
             <div class="stack">
               <p class="note">
-                Of {count(data.exchanges)} two-way exchanges in Freeport, {count(data.trades)} looked like trades. Recent sales for
-                flux carry the most weight. Barter uses the flux value of the other items.
+                Of {count(data.exchanges)} two-way exchanges in Freeport, {count(data.trades)} looked like trades. Recent sales
+                for flux carry the most weight. Barter uses the flux value of the other items.
               </p>
               <p class="note">
                 The logs do not identify owners. Frequent one-way transfers between two ships reduce their weight. Ephemeral
@@ -241,12 +247,20 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
                 key: "flux",
                 label: "Flux",
                 num: true,
-                cell: (r) => (r.flux === undefined ? <span class="muted">Unpriced</span> : <b>{flux(r.flux)}</b>),
+                cell: (r) =>
+                  r.flux === undefined ? (
+                    <span class="muted">Unpriced</span>
+                  ) : (
+                    <>
+                      <b>{flux(r.flux)}</b>
+                      {perFlux(r.flux) && <small class="rate">{perFlux(r.flux)}</small>}
+                    </>
+                  ),
                 sort: (r) => r.flux ?? null,
               },
               {
                 key: "based",
-                label: "Source",
+                label: "Based on",
                 num: true,
                 cell: (r) =>
                   r.trade ? (

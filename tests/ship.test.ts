@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { fromUnit, hull, shields, damage, thrusterFuel, toUnit, weapons } from "../src/lib/ship.ts";
+import {
+  AMMO,
+  SECONDS_PER_FUEL,
+  fromUnit,
+  hull,
+  shields,
+  damage,
+  thrusterFuel,
+  toUnit,
+  weapons,
+  type AmmoId,
+} from "../src/lib/ship.ts";
 
 const base = { matrix: 0, fuel: "cores", load: 1 } as const;
 const one = (generators: number, tanks = 1) => shields({ ...base, batteries: [{ generators, tanks }] });
@@ -34,7 +45,9 @@ describe("shields", () => {
   it("adds 25% per matrix puzzle and limits the total bonus to 150%", () => {
     expect(shields({ ...base, batteries: [{ generators: 10, tanks: 10 }], matrix: 4 }).output).toBeCloseTo(2 * one(10).output);
     const batteries = Array.from({ length: 4 }, () => ({ generators: 5, tanks: 5 }));
-    expect(shields({ ...base, batteries, active: 0, matrix: 4 }).output).toBeCloseTo(one(20).output * (1 + 0.25 * 1 + 0.75 * 1.5));
+    expect(shields({ ...base, batteries, active: 0, matrix: 4 }).output).toBeCloseTo(
+      one(20).output * (1 + 0.25 * 1 + 0.75 * 1.5),
+    );
   });
   it("checks connected generators before adding puzzle bonuses", () => {
     expect(one(20, 0)).toMatchObject({ output: 0, health: 5000, fuelPerMinute: 0 });
@@ -84,7 +97,7 @@ describe("hull", () => {
   it("only counts complete positions and uses measured fuel duration per thruster", () => {
     expect(hull(30, 30, 12)).toEqual({ slots: 40, cannonSlots: 28 });
     expect(hull(0, 30, 0).slots).toBe(0);
-    expect(thrusterFuel(3, 10, 0)).toBeNull();
+    expect(thrusterFuel(12, 20, SECONDS_PER_FUEL)).toBe(120);
     expect(thrusterFuel(3, 10, 90)).toBe(21);
     expect(thrusterFuel(0, 10, 0)).toBe(0);
   });
@@ -108,8 +121,14 @@ describe("weapons", () => {
     expect(weapons({ ...input, cannon: "acute" }).loadersPerCannon).toBe(2);
     expect(weapons({ ...input, cannon: "machine" }).loadersPerCannon).toBe(3);
   });
-  it("avoids unsupported damage numbers and models observed hits", () => {
-    expect(weapons({ ...input, ammo: "scatter" }).dps).toBeNull();
+  it("has a damage value for every ammo, and prefers the player's own reading", () => {
+    for (const ammo of Object.keys(AMMO) as AmmoId[]) expect(damage({ ammo }), ammo).not.toBeNull();
+    expect(damage({ ammo: "flak" })).toEqual([300, 300]);
+    expect(damage({ ammo: "flak", measured: null })).toEqual([300, 300]);
+    expect(damage({ ammo: "flak", measured: 0 })).toEqual([0, 0]);
+    expect(damage({ ammo: "punch" })).toEqual([75, 75]);
+    expect(damage({ ammo: "sniper", bounces: 1 })).toEqual([300, 300]);
+    expect(damage({ ammo: "betaFlak", close: true })).toEqual([150, 150]);
     expect(damage({ ammo: "sniper", measured: 120, bounces: 2 })).toEqual([270, 270]);
     expect(damage({ ammo: "betaFlak", measured: 120, close: true })).toEqual([60, 60]);
     expect(damage({ ammo: "betaScatter", measured: 120, close: true })).toEqual([120, 120]);

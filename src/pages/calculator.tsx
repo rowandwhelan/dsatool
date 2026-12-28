@@ -1,16 +1,20 @@
-import { useId, useState } from "preact/hooks";
+import { useEffect, useId, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import reset from "lucide-static/icons/rotate-ccw.svg?raw";
 import remove from "lucide-static/icons/x.svg?raw";
 import minus from "lucide-static/icons/minus.svg?raw";
 import plus from "lucide-static/icons/plus.svg?raw";
+import link from "lucide-static/icons/link.svg?raw";
+import done from "lucide-static/icons/check.svg?raw";
 import { BoneRows, Failed, Head, Icon, ItemLabel, Meter, Segments, mount } from "../ui/parts.tsx";
 import { useItems } from "../ui/data.ts";
 import {
   AMMO,
   CANNONS,
+  HITS_2024,
   MAX_MATRIX,
   MAX_SIZE,
+  SECONDS_PER_FUEL,
   fromUnit,
   hull,
   shields,
@@ -20,11 +24,11 @@ import {
   type AmmoId,
   type Battery,
   type CannonId,
-  type SPIN,
   type Unit,
 } from "../lib/ship.ts";
 import { compact, count, duration, percent } from "../lib/format.ts";
 import { materials } from "../lib/blueprint.ts";
+import { MAX_BATTERIES, MAX_DAMAGE, readSetup, writeSetup, type Setup } from "../lib/setup.ts";
 import "./calculator.css";
 
 const UNITS = [
@@ -40,12 +44,13 @@ const SECTIONS = [
 const ammoNotes: Partial<Record<AmmoId, string>> = {
   slug: "Gains damage as it falls.",
   sniper: "A single bounce adds 150 damage.",
-  betaSniper: "Damage rises with flight time. Each of up to two bounces adds 50. Unarmed hits deal half damage and cannot bounce.",
+  betaSniper:
+    "Damage rises with flight time. Each of up to two bounces adds 50. Unarmed hits deal half damage and cannot bounce.",
   betaSlug: "Deals 250 damage once armed and 125 before that.",
-  betaFlak: "Unarmed hits deal half damage. Use an armed hit with the same pellet count as your reference.",
+  betaFlak: "Unarmed hits deal half damage.",
   betaScatter: "Slows the target. No close-range penalty.",
-  scatter: "Each pellet deals flat damage. Use the combined hit marker.",
-  flak: "A shell can split in flight. Use the combined hit marker for the hit you want to model.",
+  scatter: "Counts a hit with every pellet.",
+  flak: "Counts a hit after the shell splits. Closer hits deal less.",
 };
 
 function Numeric({
@@ -53,11 +58,16 @@ function Numeric({
   value,
   max = 200,
   step = 1,
+  min = 0,
+  fallback,
   optional = false,
   onChange,
 }: {
   label: string;
   value: number;
+  min?: number;
+  /** Used when the field is cleared. */
+  fallback?: number;
   max?: number;
   step?: number;
   optional?: boolean;
@@ -65,11 +75,11 @@ function Numeric({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (optional && !value ? "" : String(+value.toFixed(3)));
-  const invalid = shown !== "" && (+shown > max || +shown < 0 || (step === 1 && !Number.isInteger(+shown)));
+  const invalid = shown !== "" && (+shown > max || +shown < min || (step === 1 && !Number.isInteger(+shown)));
   const id = useId();
   const adjust = (delta: number) => {
     setDraft(null);
-    onChange(Math.min(max, Math.max(0, value + delta)));
+    onChange(Math.min(max, Math.max(min, value + delta)));
   };
   return (
     <div class="field">
@@ -79,16 +89,18 @@ function Numeric({
           id={id}
           type="number"
           inputMode={step === 1 ? "numeric" : "decimal"}
-          min={0}
+          min={min}
           max={max}
           step={step}
           value={shown}
-          placeholder={optional ? "Unknown" : undefined}
+          placeholder={optional ? "Not set" : fallback === undefined ? undefined : String(fallback)}
           aria-invalid={invalid}
           onInput={(e) => {
             const v = e.currentTarget.value;
             setDraft(v);
-            onChange(Math.min(max, Math.max(0, step === 1 ? Math.round(+v) : +v)));
+            onChange(
+              v === "" && fallback !== undefined ? fallback : Math.min(max, Math.max(min, step === 1 ? Math.round(+v) : +v)),
+            );
           }}
           onBlur={() => setDraft(null)}
         />
@@ -105,7 +117,7 @@ function Numeric({
       </div>
       {invalid && (
         <small class="warn">
-          Using {+value.toFixed(3)}. Limit {max}.
+          Using {+value.toFixed(3)}. Enter {min} to {count(max)}.
         </small>
       )}
     </div>
@@ -142,41 +154,74 @@ function Facts({ rows }: { rows: [ComponentChildren, ComponentChildren][] }) {
   );
 }
 
+/** Takes the current address, because the address bar updates a moment after the ship does. */
+function CopyLink({ address }: { address: string }) {
+  const [state, setState] = useState<"" | "copied" | "failed">("");
+  useEffect(() => {
+    if (!state) return;
+    const timer = setTimeout(() => setState(""), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  return (
+    <button
+      class="button copy-link"
+      onClick={() =>
+        // The clipboard is missing outside secure pages and can be blocked.
+        Promise.resolve()
+          .then(() => navigator.clipboard.writeText(new URL(address, location.href).href))
+          .then(
+            () => setState("copied"),
+            () => setState("failed"),
+          )
+      }
+    >
+      <Icon svg={state === "copied" ? done : link} />
+      <span role="status" class="button-text">
+        {state === "copied" ? "Copied" : state === "failed" ? "Not copied" : "Copy link"}
+      </span>
+    </button>
+  );
+}
+
 function Calculator({ onReset }: { onReset: () => void }) {
   const items = useItems();
   const [tab, setTab] = useState("hull");
   const [unit, setUnit] = useState<Unit>("blocks");
-  const [width, setWidth] = useState(30),
-    [height, setHeight] = useState(30);
-  const [wanted, setWanted] = useState(12),
-    [starter, setStarter] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [batteries, setBatteries] = useState<Battery[]>([{ generators: 20, tanks: 10 }]);
-  const [active, setActive] = useState<number | undefined>(undefined);
-  const [matrix, setMatrix] = useState(0);
-  const [fuel, setFuel] = useState<"cores" | "boosters">("cores");
-  const [load, setLoad] = useState(0.5),
-    [safe, setSafe] = useState(false),
-    [warp, setWarp] = useState(false);
-  const [cannon, setCannon] = useState<CannonId>("cannon");
-  const [ammo, setAmmo] = useState<AmmoId>("standard");
-  const [aiming, setAiming] = useState(0.5),
-    [firing, setFiring] = useState(0.5);
-  const [minutes, setMinutes] = useState(20);
-  const [spin, setSpin] = useState<keyof typeof SPIN>("full");
-  const [burstRate, setBurstRate] = useState(0);
-  const [close, setClose] = useState(false),
-    [bounces, setBounces] = useState(0),
-    [measured, setMeasured] = useState(0);
-  const [limit, setLimit] = useState<number | null>(null);
+  const [setup, setSetup] = useState(() => readSetup(location.search));
+  const set = (change: Partial<Setup>) => setSetup((now) => ({ ...now, ...change }));
+  // Keep the ship in the address bar, so a refresh, Back or a shared link restores it.
+  // Browsers limit how often a page can do this, so wait for a slider to settle.
+  const query = writeSetup(setup);
+  const address = location.pathname + (query && "?" + query);
+  useEffect(() => {
+    const timer = setTimeout(() => history.replaceState(history.state, "", address), 150);
+    return () => clearTimeout(timer);
+  }, [address]);
+  const { width, height, starter, seconds, batteries, matrix, fuel, load, safe, warp } = setup;
+  const { cannon, ammo, aiming, firing, minutes, spin, burstRate, close, bounces } = setup;
+  const active = setup.active ?? undefined;
+  const reading = HITS_2024[ammo];
 
-  const h = hull(width, height, wanted);
-  const thrusters = Math.min(h.slots, wanted);
-  const guns = Math.min(h.cannonSlots, limit ?? h.cannonSlots);
+  const h = hull(width, height, setup.thrusters);
+  const thrusters = Math.min(h.slots, setup.thrusters);
+  const guns = Math.min(h.cannonSlots, setup.cannons ?? h.cannonSlots);
   const valid = width > 0 && height > 0;
   const s = shields({ batteries, active, matrix, fuel, load, safe, warp });
   const capacity = Math.min(MAX_MATRIX, s.usableGenerators);
-  const w = weapons({ cannon, ammo, count: guns, aiming, firing, minutes, warp, spin, burstRate, measured, close, bounces });
+  const w = weapons({
+    cannon,
+    ammo,
+    count: guns,
+    aiming,
+    firing,
+    minutes,
+    warp,
+    spin,
+    burstRate,
+    measured: setup.damage,
+    close,
+    bounces,
+  });
   const dps = !valid
     ? "N/A"
     : !w.dps
@@ -187,7 +232,6 @@ function Calculator({ onReset }: { onReset: () => void }) {
   const shieldFuel = Math.ceil(s.fuelPerMinute * minutes);
   const power = thrusterFuel(thrusters - Math.min(thrusters, starter), minutes, seconds);
   const size = { max: toUnit(MAX_SIZE, unit), step: unit === "blocks" ? 1 : unit === "cannons" ? 0.001 : 0.125 };
-  const measuredHit = !(["standard", "slug", "betaSniper", "betaSlug"] as AmmoId[]).includes(ammo);
   const hasDelay = ["betaSniper", "betaSlug", "betaFlak"].includes(ammo);
   const parts: [number, number | null][] = [
     [AMMO[ammo].id, w.ammo],
@@ -202,7 +246,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
       )
     : null;
   const update = (index: number, change: Partial<Battery>) =>
-    setBatteries(batteries.map((b, i) => (i === index ? { ...b, ...change } : b)));
+    set({ batteries: batteries.map((b, i) => (i === index ? { ...b, ...change } : b)) });
   const fit = width * height >= s.blocks;
   const validSetup = valid && fit && s.generators === s.usableGenerators;
 
@@ -211,10 +255,13 @@ function Calculator({ onReset }: { onReset: () => void }) {
       <Head
         title="Ship calculator"
         actions={
-          <button class="button" onClick={onReset}>
-            <Icon svg={reset} />
-            Reset
-          </button>
+          <div class="actions">
+            <CopyLink address={address} />
+            <button class="button" onClick={onReset}>
+              <Icon svg={reset} />
+              <span class="button-text">Reset</span>
+            </button>
+          </div>
         }
       />
       <div class="stack planner">
@@ -228,8 +275,18 @@ function Calculator({ onReset }: { onReset: () => void }) {
                   <Segments value={unit} onChange={setUnit} label="Unit" options={UNITS} />
                 </div>
                 <div class="pair" key={unit}>
-                  <Numeric label="Width" value={toUnit(width, unit)} {...size} onChange={(v) => setWidth(fromUnit(v, unit))} />
-                  <Numeric label="Height" value={toUnit(height, unit)} {...size} onChange={(v) => setHeight(fromUnit(v, unit))} />
+                  <Numeric
+                    label="Width"
+                    value={toUnit(width, unit)}
+                    {...size}
+                    onChange={(v) => set({ width: fromUnit(v, unit) })}
+                  />
+                  <Numeric
+                    label="Height"
+                    value={toUnit(height, unit)}
+                    {...size}
+                    onChange={(v) => set({ height: fromUnit(v, unit) })}
+                  />
                 </div>
                 <div class="mounts">
                   <div class="spread">
@@ -246,34 +303,50 @@ function Calculator({ onReset }: { onReset: () => void }) {
                   </div>
                 </div>
                 <div class="pair mount-fields">
-                  <Numeric label="Thrusters" value={thrusters} max={h.slots} onChange={setWanted} />
+                  <Numeric label="Thrusters" value={thrusters} max={h.slots} onChange={(thrusters) => set({ thrusters })} />
                   <Numeric
                     label="Cannons"
                     value={guns}
                     max={h.cannonSlots}
-                    onChange={(v) => setLimit(v === h.cannonSlots ? null : v)}
+                    onChange={(v) => set({ cannons: v === h.cannonSlots ? null : v })}
                   />
                 </div>
                 <label class="check">
                   <input
                     type="checkbox"
-                    checked={limit === null}
-                    onChange={(e) => setLimit(e.currentTarget.checked ? null : guns)}
+                    checked={setup.cannons === null}
+                    onChange={(e) => set({ cannons: e.currentTarget.checked ? null : guns })}
                   />
                   Fill remaining positions with cannons
                 </label>
                 <h2>Propulsion</h2>
                 <div class="pair">
-                  <Numeric label="Starter thrusters" value={Math.min(starter, thrusters)} max={thrusters} onChange={setStarter} />
-                  <Numeric label="Seconds per fuel" value={seconds} step={0.1} max={86400} optional onChange={setSeconds} />
+                  <Numeric
+                    label="Starter thrusters"
+                    value={Math.min(starter, thrusters)}
+                    max={thrusters}
+                    onChange={(starter) => set({ starter })}
+                  />
+                  <Numeric
+                    label="Seconds per fuel"
+                    value={seconds}
+                    min={1}
+                    step={0.1}
+                    max={86400}
+                    fallback={SECONDS_PER_FUEL}
+                    onChange={(seconds) => set({ seconds })}
+                  />
                 </div>
-                <p class="note">Starter thrusters need no fuel. For powered thrusters, use the duration at your usual throttle.</p>
+                <p class="note">
+                  Starter thrusters need no fuel. The <a href="https://drednotio.fandom.com/wiki/Thruster">fan wiki</a> gives 120
+                  seconds for one Thruster Fuel.
+                </p>
                 <details class="more">
                   <summary>How hull size affects speed</summary>
                   <p class="note">
-                    This hull has a perimeter of {2 * (width + height + 4)} blocks, including its walls. Mass scales with perimeter.
-                    Sideways thrust is weaker, so the number of thrusters alone cannot predict top speed. The normal speed limit is
-                    60.
+                    This hull has a perimeter of {2 * (width + height + 4)} blocks, including its walls. Mass scales with
+                    perimeter. Sideways thrust is weaker, so the number of thrusters alone cannot predict top speed. The normal
+                    speed limit is 60.
                   </p>
                 </details>
               </div>
@@ -281,11 +354,11 @@ function Calculator({ onReset }: { onReset: () => void }) {
             {tab === "shields" && (
               <div class="stack settings">
                 <div class="spread">
-                  <h2>Shield banks</h2>
+                  <h2>Shield batteries</h2>
                   <button
                     class="button"
-                    disabled={batteries.length >= 6}
-                    onClick={() => setBatteries([...batteries, { ...batteries.at(-1)! }])}
+                    disabled={batteries.length >= MAX_BATTERIES}
+                    onClick={() => set({ batteries: [...batteries, { ...batteries.at(-1)! }] })}
                   >
                     <Icon svg={plus} />
                     Add battery
@@ -307,16 +380,17 @@ function Calculator({ onReset }: { onReset: () => void }) {
                       <button
                         class="icon-button"
                         aria-label={`Remove battery ${i + 1}`}
-                        onClick={() => {
-                          setActive(
-                            active === undefined || active === i || batteries.length === 2
-                              ? undefined
-                              : active > i
-                                ? active - 1
-                                : active,
-                          );
-                          setBatteries(batteries.filter((_, j) => j !== i));
-                        }}
+                        onClick={() =>
+                          set({
+                            active:
+                              active === undefined || active === i || batteries.length === 2
+                                ? null
+                                : active > i
+                                  ? active - 1
+                                  : active,
+                            batteries: batteries.filter((_, j) => j !== i),
+                          })
+                        }
                       >
                         <Icon svg={remove} />
                       </button>
@@ -328,19 +402,19 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     <span>Active projectors</span>
                     <select
                       value={active ?? "all"}
-                      onChange={(e) => setActive(e.currentTarget.value === "all" ? undefined : +e.currentTarget.value)}
+                      onChange={(e) => set({ active: e.currentTarget.value === "all" ? null : +e.currentTarget.value })}
                     >
-                      <option value="all">All banks</option>
+                      <option value="all">All batteries</option>
                       {batteries.map((_, i) => (
                         <option key={i} value={i}>
-                          Bank {i + 1} only
+                          Battery {i + 1} only
                         </option>
                       ))}
                     </select>
                   </label>
                 )}
                 <div class="pair">
-                  <Slide label="Generator use" value={load} onChange={setLoad} />
+                  <Slide label="Generator use" value={load} onChange={(load) => set({ load })} />
                   <label class="field">
                     <span>
                       Active puzzles
@@ -356,7 +430,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                       disabled={!capacity}
                       step={1}
                       value={Math.min(matrix, capacity)}
-                      onInput={(e) => setMatrix(+e.currentTarget.value)}
+                      onInput={(e) => set({ matrix: +e.currentTarget.value })}
                     />
                   </label>
                 </div>
@@ -364,14 +438,14 @@ function Calculator({ onReset }: { onReset: () => void }) {
                   <Segments
                     label="Generator fuel"
                     value={fuel}
-                    onChange={setFuel}
+                    onChange={(fuel) => set({ fuel })}
                     options={[
                       ["cores", "Cores"],
                       ["boosters", "Boosters"],
                     ]}
                   />
                   <label class="check">
-                    <input type="checkbox" checked={safe} onChange={(e) => setSafe(e.currentTarget.checked)} />
+                    <input type="checkbox" checked={safe} onChange={(e) => set({ safe: e.currentTarget.checked })} />
                     Safe zone
                   </label>
                 </div>
@@ -412,7 +486,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                 <div class="pair">
                   <label class="field">
                     <span>Cannon</span>
-                    <select value={cannon} onChange={(e) => setCannon(e.currentTarget.value as CannonId)}>
+                    <select value={cannon} onChange={(e) => set({ cannon: e.currentTarget.value as CannonId })}>
                       {Object.entries(CANNONS).map(([id, c]) => (
                         <option key={id} value={id}>
                           {c.name}
@@ -424,12 +498,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     <span>Ammo</span>
                     <select
                       value={ammo}
-                      onChange={(e) => {
-                        setAmmo(e.currentTarget.value as AmmoId);
-                        setMeasured(0);
-                        setBounces(0);
-                        setClose(false);
-                      }}
+                      onChange={(e) => set({ ammo: e.currentTarget.value as AmmoId, damage: null, bounces: 0, close: false })}
                     >
                       {Object.entries(AMMO).map(([id, a]) => (
                         <option key={id} value={id}>
@@ -444,7 +513,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     <Segments
                       label="Machine cannon spin"
                       value={spin}
-                      onChange={setSpin}
+                      onChange={(spin) => set({ spin })}
                       options={[
                         ["start", "Start"],
                         ["ten", "10 seconds"],
@@ -464,7 +533,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     max={1000}
                     value={burstRate}
                     optional
-                    onChange={setBurstRate}
+                    onChange={(burstRate) => set({ burstRate })}
                   />
                 )}
                 {cannon === "acute" && <p class="note">Acute cannons aim up to 30 degrees to either side.</p>}
@@ -476,30 +545,40 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     <input
                       type="checkbox"
                       checked={close}
-                      onChange={(e) => {
-                        setClose(e.currentTarget.checked);
-                        setBounces(0);
-                      }}
+                      onChange={(e) => set({ close: e.currentTarget.checked, bounces: 0 })}
                     />
                     Hit within 2 world blocks
                   </label>
                 )}
                 {(ammo === "sniper" || (ammo === "betaSniper" && !close)) && (
-                  <Numeric label="Bounces" value={bounces} max={ammo === "sniper" ? 1 : 2} onChange={setBounces} />
-                )}
-                {measuredHit && (
                   <Numeric
-                    key={ammo}
-                    label={ammo === "sniper" ? "Measured damage before bounce" : "Measured damage per armed hit"}
-                    max={100000}
-                    value={measured}
-                    optional
-                    onChange={setMeasured}
+                    label="Bounces"
+                    value={bounces}
+                    max={ammo === "sniper" ? 1 : 2}
+                    onChange={(bounces) => set({ bounces })}
                   />
                 )}
-                {ammoNotes[ammo] && <p class="note">{ammoNotes[ammo]}</p>}
-                <Slide label="Cannons in range" value={aiming} onChange={setAiming} />
-                <Slide label="Time spent firing" value={firing} onChange={setFiring} />
+                {reading !== undefined && (
+                  <Numeric
+                    key={ammo}
+                    label={ammo === "sniper" ? "Damage before bounce" : hasDelay ? "Damage per armed hit" : "Damage per full hit"}
+                    max={MAX_DAMAGE}
+                    value={setup.damage ?? reading}
+                    fallback={reading}
+                    onChange={(damage) => set({ damage: damage === reading ? null : damage })}
+                  />
+                )}
+                {(ammoNotes[ammo] || reading !== undefined) && (
+                  <p class="note">
+                    {ammoNotes[ammo]}
+                    {reading !== undefined &&
+                      (ammo === "betaScatter" || ammo === "betaFlak"
+                        ? ` The game does not publish this damage. ${reading} is for the regular ammo in July 2024.`
+                        : ` The game does not publish this damage. ${reading} is from July 2024.`)}
+                  </p>
+                )}
+                <Slide label="Cannons in range" value={aiming} onChange={(aiming) => set({ aiming })} />
+                <Slide label="Time spent firing" value={firing} onChange={(firing) => set({ firing })} />
                 <Facts
                   rows={[
                     ["Shots per gun per second", w.rate === null ? "Unknown" : compact(w.rate)],
@@ -513,15 +592,11 @@ function Calculator({ onReset }: { onReset: () => void }) {
                     ],
                   ]}
                 />
-                <p class="note">
-                  DPS assumes aimed shots hit. Supply rates average over the selected firing time. Enter a hit marker reading when
-                  base damage is unpublished.
-                </p>
+                <p class="note">DPS assumes that every aimed shot hits. Rates are averages over the whole fight.</p>
               </div>
             )}
           </section>
           <div class="results">
-            {" "}
             <div class="panel summary">
               <dl class="facts across" aria-live="polite">
                 <div>
@@ -533,7 +608,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                   <dd>{validSetup ? count(s.health) : "N/A"}</dd>
                 </div>
                 <div>
-                  <dt>Average DPS</dt>
+                  <dt>{reading === undefined ? "Average DPS" : "Estimated DPS"}</dt>
                   <dd>{dps}</dd>
                 </div>
               </dl>
@@ -541,7 +616,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                 Supplies
               </a>
               <label class="check">
-                <input type="checkbox" checked={warp} onChange={(e) => setWarp(e.currentTarget.checked)} />
+                <input type="checkbox" checked={warp} onChange={(e) => set({ warp: e.currentTarget.checked })} />
                 Emergency warp
               </label>
             </div>
@@ -552,14 +627,14 @@ function Calculator({ onReset }: { onReset: () => void }) {
                   : !fit
                     ? "The shield equipment needs more room than this hull has."
                     : s.generators !== s.usableGenerators
-                      ? "Add a tank to every bank with a generator."
+                      ? "Add a tank to every battery with a generator."
                       : "Emergency warp halves firing speed and reduces generator output and thrust by 25%."}
               </p>
             )}
             <section class="panel stack" id="supplies">
               <div class="spread">
                 <h2>Fight supplies</h2>
-                <Numeric label="Minutes" value={minutes} max={600} onChange={setMinutes} />
+                <Numeric label="Minutes" value={minutes} max={600} onChange={(minutes) => set({ minutes })} />
               </div>
               {!validSetup ? (
                 <p class="muted">Fix the ship setup to calculate supplies.</p>
@@ -578,9 +653,9 @@ function Calculator({ onReset }: { onReset: () => void }) {
                             <button
                               class="edit-link"
                               onClick={() => {
-                                setTab(id === 6 ? "hull" : "guns");
+                                setTab("guns");
                                 requestAnimationFrame(() =>
-                                  document.querySelector<HTMLInputElement>('.settings input[placeholder="Unknown"]')?.focus(),
+                                  document.querySelector<HTMLInputElement>('.settings input[placeholder="Not set"]')?.focus(),
                                 );
                               }}
                             >
@@ -598,9 +673,7 @@ function Calculator({ onReset }: { onReset: () => void }) {
                       (id) =>
                         [
                           <ItemLabel item={items.byId!.get(id)} />,
-                          w.ammo === null || (id === 2 && power === null)
-                            ? `At least ${count(raw?.[id] ?? 0)}`
-                            : count(raw?.[id] ?? 0),
+                          w.ammo === null ? `At least ${count(raw?.[id] ?? 0)}` : count(raw?.[id] ?? 0),
                         ] as [ComponentChildren, ComponentChildren],
                     )}
                   />
@@ -617,14 +690,18 @@ function Calculator({ onReset }: { onReset: () => void }) {
           <summary>Calculation sources</summary>
           <div class="stack">
             <p class="note">
-              The <a href="https://drednot.io/c/guides/t/new-shield-system">shield guide</a> gives base health, tank capacity, fuel
-              yield and diminishing returns. The <a href="https://drednot.io/changelog.html">game changelog</a> updates damage,
-              cannon rates, emergency warp and matrix bonuses. Puzzle bonuses apply shipwide and stack with passive banks up to 150%
-              extra.
+              The <a href="https://drednot.io/c/guides/t/new-shield-system">shield guide</a> gives base health, tank capacity,
+              fuel yield and diminishing returns. The <a href="https://drednot.io/changelog.html">game changelog</a> updates
+              damage, cannon rates, emergency warp and matrix bonuses. Puzzle bonuses apply shipwide and stack with passive
+              batteries up to 150% extra.
             </p>
             <p class="note">
               The <a href="https://pub.drednot.io/prod/econ/item_schema.json">item catalog</a> supplies recipes. Hull positions
               assume three blocks per mount. Equipment footprint excludes walkways and projectors.
+            </p>
+            <p class="note">
+              Damage that the game does not publish comes from the July 2024 version of this tool, after that month's rebalance.
+              Replace it with your own hit markers if they differ.
             </p>
           </div>
         </details>
@@ -634,6 +711,14 @@ function Calculator({ onReset }: { onReset: () => void }) {
 }
 function Page() {
   const [revision, resetForm] = useState(0);
-  return <Calculator key={revision} onReset={() => resetForm((n) => n + 1)} />;
+  return (
+    <Calculator
+      key={revision}
+      onReset={() => {
+        history.replaceState(history.state, "", location.pathname);
+        resetForm((n) => n + 1);
+      }}
+    />
+  );
 }
 mount(<Page />);

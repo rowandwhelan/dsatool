@@ -19,6 +19,13 @@ function css(name: string) {
   return value;
 }
 const color = (slot: number) => css(`--series-${slot}`);
+/** Rounds the top of a scale up to a gridline, so that no line runs past the last label. */
+function ceiling(max: number) {
+  if (!(max > 0)) return 1;
+  const unit = 10 ** Math.floor(Math.log10(max / 4));
+  const step = [1, 2, 2.5, 5, 10].find((n) => n * unit >= max / 4)! * unit;
+  return Math.ceil(max / step - 1e-9) * step;
+}
 const dateFormat = (months: boolean) =>
   new Intl.DateTimeFormat("en-US", { month: "short", ...(months ? { year: "2-digit" } : { day: "numeric" }), timeZone: "UTC" });
 
@@ -104,7 +111,7 @@ export function LineChart({
         },
         scales: {
           x: bars ? { range: (_, min, max) => [min - 43200, max + 43200] } : {},
-          y: log ? { distr: 3 } : fit ? {} : { range: (_, __, max) => [0, (max || 1) * 1.075] },
+          y: log ? { distr: 3 } : fit ? {} : { range: (_, __, max) => [0, ceiling(max)] },
         },
         axes: [
           {

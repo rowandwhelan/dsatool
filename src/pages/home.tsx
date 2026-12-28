@@ -6,7 +6,7 @@ import { mount, Bone, BoneRows, Icon, ItemLabel, Ready, Segments } from "../ui/p
 import { useData, useItems, useOption } from "../ui/data.ts";
 import { LineChart, Spark } from "../ui/chart.tsx";
 import type { Item, PriceData, FarmData, WeaponDay } from "../lib/types.ts";
-import { compact, count, day, flux, percent } from "../lib/format.ts";
+import { compact, count, day, flux, itemName, percent } from "../lib/format.ts";
 import { usage } from "../lib/weapons.ts";
 import "./home.css";
 
@@ -161,7 +161,7 @@ function AmmoBoard() {
               .filter((r) => r.shots > 0)
               .slice(0, 7)
               .map((r) => {
-                const item = list.find((i) => i.name.replace(/\u03b2 /, "Beta ") === r.name);
+                const item = list.find((i) => itemName(i.name) === r.name);
                 return (
                   <a href={`/weapons/?lines=${encodeURIComponent(r.name)}`} key={r.name}>
                     {item ? <ItemLabel item={item} /> : <span>{r.name}</span>}

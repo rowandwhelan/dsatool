@@ -31,7 +31,18 @@ export const Head = ({
   </div>
 );
 
-export function ItemLabel({ item, id, before }: { item: Item | undefined; id?: number; before?: string }) {
+export function ItemLabel({
+  item,
+  id,
+  before,
+  label,
+}: {
+  item: Item | undefined;
+  id?: number;
+  before?: string;
+  /** Shown instead of the item name. */
+  label?: string;
+}) {
   const [broken, setBroken] = useState<string>();
   return (
     <span class="item">
@@ -39,8 +50,8 @@ export function ItemLabel({ item, id, before }: { item: Item | undefined; id?: n
         <img
           src={`/data/icons/${item.icon}.png`}
           alt=""
-          width={24}
-          height={24}
+          width={32}
+          height={32}
           loading="lazy"
           onError={() => setBroken(item.icon)}
         />
@@ -49,7 +60,7 @@ export function ItemLabel({ item, id, before }: { item: Item | undefined; id?: n
       )}
       <span>
         {before && `${before} `}
-        {item ? itemName(item.name) : `Item ${id}`}
+        {label ?? (item ? itemName(item.name) : `Item ${id}`)}
       </span>
     </span>
   );

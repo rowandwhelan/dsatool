@@ -1,10 +1,10 @@
 import { useMemo } from "preact/hooks";
-import { mount, Bone, Head, Meter, Ready, Segments, Table } from "../ui/parts.tsx";
+import { mount, Bone, Head, ItemLabel, Meter, Ready, Segments, Table } from "../ui/parts.tsx";
 import { LineChart } from "../ui/chart.tsx";
 import { useSelection } from "../ui/compare.tsx";
-import { useData, useOption } from "../ui/data.ts";
+import { useData, useItems, useOption } from "../ui/data.ts";
 import type { WeaponDay } from "../lib/types.ts";
-import { compact, count, day, percent } from "../lib/format.ts";
+import { compact, count, day, itemName, percent } from "../lib/format.ts";
 import { usage, type GroupBy } from "../lib/weapons.ts";
 
 const RANGES = [
@@ -19,6 +19,8 @@ const axis = (n: number) => (n === 0 ? "0%" : String(+(100 * n).toPrecision(3)) 
 function Stats({ all, range }: { all: WeaponDay[]; range: string }) {
   const [by, setBy] = useOption<GroupBy>("by", ["ammo", "weapon", "both"], "ammo");
   const [metric, setMetric] = useOption("metric", ["share", "shots"] as const, "share");
+  const items = useItems();
+  const byName = useMemo(() => new Map(items.data?.map((i) => [itemName(i.name), i])), [items.data]);
   const { days, rows, total, perDay, valid, defaults } = useMemo(() => {
     const period = range === "all" ? all : all.slice(-Number(range));
     const rows = usage(period, by).filter((r) => r.shots > 0);
@@ -106,7 +108,7 @@ function Stats({ all, range }: { all: WeaponDay[]; range: string }) {
               cell: (r) => (
                 <span class="item">
                   {sel.swatch(r.name)}
-                  <span>{r.name}</span>
+                  <ItemLabel item={byName.get(r.name.split(", ").at(-1)!)} label={r.name} />
                 </span>
               ),
               sort: (r) => r.name,
@@ -123,7 +125,14 @@ function Stats({ all, range }: { all: WeaponDay[]; range: string }) {
               ),
               sort: (r) => r.shots,
             },
-            { key: "share", label: "Share", num: true, wide: true, cell: (r) => percent(r.shots / total, 1), sort: (r) => r.shots },
+            {
+              key: "share",
+              label: "Share",
+              num: true,
+              wide: true,
+              cell: (r) => percent(r.shots / total, 1),
+              sort: (r) => r.shots,
+            },
             { key: "bar", label: "", wide: true, cell: (r) => <Meter share={r.shots / rows[0]!.shots} /> },
             {
               key: "hit",
@@ -148,7 +157,8 @@ function Stats({ all, range }: { all: WeaponDay[]; range: string }) {
           ]}
         />
         <p class="note table-note">
-          {day(days[0]!)} to {day(days.at(-1)!)}. Hit rate includes bots and ships. Hits on ships shows the ship share of all hits.
+          {day(days[0]!)} to {day(days.at(-1)!)}. Hit rate includes bots and ships. Hits on ships shows the ship share of all
+          hits.
         </p>
       </section>
     </div>

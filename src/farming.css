@@ -32,6 +32,10 @@
   text-align: left;
   padding: 6px 10px;
 }
+.farm-picker .button .item img {
+  width: 26px;
+  height: 26px;
+}
 .farm-picker svg {
   width: 16px;
   height: 16px;
@@ -305,6 +309,9 @@
   }
   .drop-row .item {
     gap: 6px;
+  }
+  .drop-source h3 {
+    padding-inline: 8px;
   }
   .drop-row .loot-value {
     display: contents;

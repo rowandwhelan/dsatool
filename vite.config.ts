@@ -28,13 +28,30 @@ const ADS = `
     <meta name="google-adsense-account" content="ca-pub-4972043844070417" />
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4972043844070417" crossorigin="anonymous"></script>`;
 
+/** Title, text and picture for links that people share. */
+function preview(html: string, path: string) {
+  const title = /<title>(.*?)<\/title>/.exec(html)?.[1];
+  const text = /<meta name="description" content="(.*?)"/.exec(html)?.[1];
+  if (!title || !text) throw new Error("Missing title or description in " + path);
+  const url = "https://dsatool.com" + path.replace(/index\.html$/, "");
+  return `
+    <link rel="canonical" href="${url}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DSA Tool" />
+    <meta property="og:title" content="${title}" />
+    <meta property="og:description" content="${text}" />
+    <meta property="og:url" content="${url}" />
+    <meta property="og:image" content="https://dsatool.com/images/diamondWrench.png" />
+    <meta name="twitter:card" content="summary" />`;
+}
+
 /** Puts the shared head, navigation and footer in every page, so they show before any script runs. */
 function shell(production: boolean): Plugin {
   return {
     name: "shell",
     transformIndexHtml: {
       order: "pre",
-      handler(html) {
+      handler(html, { path }) {
         const page = /data-page="(\w+)"/.exec(html)?.[1];
         const brand = `<a href="/" class="brand"><img src="/images/diamondWrench.png" width="32" height="32" alt=""><span>DSA <b>Tool</b></span></a>`;
         const links = NAV.map(([key, label]) => {
@@ -42,7 +59,12 @@ function shell(production: boolean): Plugin {
           return `<a href="/${key}/"${key === page ? ' aria-current="page"' : ""}><span aria-hidden="true">${art}</span>${label}</a>`;
         }).join("");
         return html
-          .replace("<!--head-->", HEAD + (production ? ANALYTICS + (page === "home" ? ADS : "") : ""))
+          .replace(
+            "<!--head-->",
+            HEAD +
+              (path === "/404.html" ? "" : preview(html, path)) +
+              (production ? ANALYTICS + (page === "home" ? ADS : "") : ""),
+          )
           .replace(
             "<!--header-->",
             `<a class="skip" href="#content">Skip to content</a>
@@ -63,5 +85,5 @@ function shell(production: boolean): Plugin {
 export default defineConfig(({ mode }) => ({
   plugins: [shell(mode === "production")],
   publicDir: "static",
-  input: ["index.html", "privacyPolicy.html", ...PAGES.map((p) => `${p}/index.html`)],
+  input: ["index.html", "404.html", "privacyPolicy.html", ...PAGES.map((p) => `${p}/index.html`)],
 }));

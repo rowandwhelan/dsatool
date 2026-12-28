@@ -10,6 +10,7 @@
   --raised: #202c29;
   --line: #303d38;
   --subtle: #222d2a;
+  --tile: #2c3a36;
   --text: #f3f6f4;
   --muted: #9baea7;
   --accent: #72e5ab;
@@ -155,10 +156,16 @@ img {
   align-items: center;
   gap: 8px 20px;
   padding-block: 22px;
-  border-top: 1px solid var(--subtle);
+  position: relative;
   flex-wrap: wrap;
   color: var(--muted);
   font-size: 12px;
+}
+.bottom::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--gutter) auto;
+  border-top: 1px solid var(--line);
 }
 .bottom p {
   margin-right: auto;
@@ -641,10 +648,12 @@ td.num {
 }
 .item img,
 .noicon {
-  width: 25px;
-  height: 25px;
+  width: 32px;
+  height: 32px;
   flex: none;
   object-fit: contain;
+  border-radius: 4px;
+  background: var(--tile);
 }
 .meter {
   height: 5px;
@@ -774,8 +783,10 @@ details[open] summary {
 details[open] > :not(summary) {
   animation: appear 0.15s ease-out;
 }
+.prose > * {
+  max-width: 780px;
+}
 .prose {
-  max-width: 900px;
   font-size: 15px;
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -812,9 +823,30 @@ details[open] > :not(summary) {
 .links a {
   display: block;
   padding: 11px 16px;
+  color: var(--text);
+  border-radius: inherit;
+}
+.links li:first-child {
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.links li:last-child {
+  border-radius: 0 0 var(--radius) var(--radius);
 }
 .links a:hover {
   background: var(--raised);
+  color: var(--accent);
+  text-decoration: none;
+}
+.prose .link-groups {
+  max-width: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: start;
+  gap: 24px 28px;
+  margin-top: 24px;
+}
+.link-groups h2 {
+  margin-top: 0;
 }
 @keyframes fill-track {
   from {
@@ -859,7 +891,6 @@ th.num .plain {
   flex-direction: row-reverse;
   white-space: nowrap;
 }
-.segments.period,
 .segments.tabs {
   background: none;
   border: 0;
@@ -867,13 +898,7 @@ th.num .plain {
   gap: 4px;
 }
 .segments.period span {
-  font-weight: 550;
-  padding: 6px 11px;
   min-width: 42px;
-}
-.segments.period input:checked + span {
-  color: var(--accent);
-  background: var(--active);
 }
 .segments.tabs {
   border-radius: 0;
@@ -939,7 +964,7 @@ th.num .plain {
   }
   .segments.period span {
     min-width: 34px;
-    padding: 8px 6px;
+    padding: 6px;
   }
   .bar .tabs {
     font-size: 15px;
@@ -1034,8 +1059,8 @@ th.num .plain {
   }
   .item img,
   .noicon {
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
   }
 }
 @media (max-width: 359px) {
@@ -1070,8 +1095,18 @@ th.num .plain {
 [data-page="weapons"] .meter {
   min-width: 100px;
 }
+td:has(.item) {
+  padding-block: 8px;
+}
 [data-page="prices"] .pick td {
-  height: 49px;
+  height: 52px;
+  padding-block: 4px;
+}
+.rate {
+  display: block;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted);
 }
 @media (max-width: 760px) {
   td small.narrow,

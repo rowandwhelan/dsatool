@@ -1,3 +1,22 @@
+.copy-link {
+  min-width: 112px;
+}
+@media (max-width: 480px) {
+  .head {
+    flex-wrap: nowrap;
+  }
+  .head .button {
+    min-width: 40px;
+    padding: 6px;
+  }
+  .button-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(380px, 1fr);

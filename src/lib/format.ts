@@ -21,10 +21,16 @@ export function duration(seconds: number) {
   const s = Math.round(seconds);
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
-/** Names in the game data say "(Packaged)" for anything that can be built. */
-export const itemName = (name: string) => name.replace(/ \(Packaged\)$/, "").replace(/, Packaged\)$/, ")");
+/** Names in the game data say "(Packaged)" for anything that can be built, and mark beta items with a Greek letter. */
+export const itemName = (name: string) =>
+  name
+    .replace(/ \(Packaged\)$/, "")
+    .replace(/, Packaged\)$/, ")")
+    .replace(/^\u03b2 /, "Beta ");
 const searchable = (s: string) => s.toLowerCase().replace(/\u03b2/g, "beta");
 export const matches = (name: string, query: string) => {
   const text = searchable(name);
-  return searchable(query).split(/\s+/).every(word => text.includes(word));
+  return searchable(query)
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 };

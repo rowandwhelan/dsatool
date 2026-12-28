@@ -77,10 +77,11 @@
   grid-area: 3/1;
   justify-self: start;
   margin-top: 12px;
+  background: var(--bg);
 }
 .activity .period span {
-  padding: 5px 9px;
-  min-width: 42px;
+  padding: 4px 9px;
+  min-width: 40px;
 }
 .ranking {
   margin-top: 22px;
@@ -156,14 +157,10 @@
 .board .item {
   gap: 14px;
 }
-.board img {
-  width: 26px;
-  height: 26px;
-}
 .board:has(.spark) > div > :nth-child(4) {
   justify-self: end;
   width: var(--trend);
-  text-align: center;
+  text-align: left;
 }
 .board .spark {
   margin-left: auto;
@@ -245,10 +242,6 @@
   }
   .board {
     --trend: 80px;
-  }
-  .board img {
-    width: 24px;
-    height: 24px;
   }
 }
 @media (max-width: 540px) {
