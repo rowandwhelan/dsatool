@@ -1,15 +1,38 @@
 {
-  "name": "my-project",
+  "name": "dsatool",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "data": "tsx pipeline/run.ts",
+    "data:snapshot": "tsx pipeline/run.ts --snapshot",
+    "build": "tsc --noEmit && vite build && node tools/prerender.mjs",
     "preview": "vite preview",
-    "build-js": "browserify ./src/econ.js -o ./public/bundle.js"
+    "test": "vitest run",
+    "test:ui": "node tests/browser.mjs"
   },
   "dependencies": {
-    "dayjs": "^1.11.10",
-    "vite": "^4.5.1"
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/space-grotesk": "^6.0.0",
+    "preact": "^11.3.0",
+    "uplot": "^1.6.32"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/pngjs": "^6.0.5",
+    "dsabp-js": "^0.4.13",
+    "dsabp-js-img": "^0.1.0",
+    "lucide-static": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "preact-render-to-string": "^6.8.4",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

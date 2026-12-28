@@ -1,0 +1,3 @@
+# GitHub Actions checks the build and GitHub Pages serves the site.
+[build]
+  ignore = "exit 0"

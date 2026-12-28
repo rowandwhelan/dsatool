@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Changelog | DSA Tool</title>
+    <meta name="description" content="What changed on DSA Tool." />
+    <!--head-->
+  </head>
+  <body data-page="changelog">
+    <!--header-->
+    <main class="prose">
+      <h1>Changelog</h1>
+      <h2>v2.0.0 (December 28 2026)</h2>
+      <ul>
+        <li>Rebuilt every page for the current game. The data now updates by itself each day, and pages show their content much sooner.</li>
+        <li>The calculator is now the home page, with the hull, shields and weapons side by side. It has the new cannons, beta ammo, shield puzzles and emergency warp. A link to the page keeps your ship.</li>
+        <li><a href="/blueprint/">Blueprint</a> draws the ship with the textures from the game. Point at a piece to see what it is.</li>
+        <li><a href="/prices/">Prices</a> come from real trades between ships. See flux for each item or items for each flux, and point at a line to read past prices.</li>
+        <li><a href="/economy/">Economy</a> has every item, not only 28 of them. Choose any dates, or drag across the chart to look closer.</li>
+        <li>New page: <a href="/farming/">Farming</a> shows which zones and bots give the most of an item.</li>
+        <li>New page: <a href="/weapons/">Weapon stats</a> shows which cannons and ammo players use, and how often they hit.</li>
+        <li>New page: <a href="/ships/">Ship lookup</a> shows the items on a ship, and where they came from and went.</li>
+        <li><a href="/resources/">Resources</a> replaces the affiliates page, with links that work.</li>
+      </ul>
+      <h2>v1.1.0 Alpha (July 9 2024)</h2>
+      <ul>
+        <li>Updated the ammo damage calculation for the new damage values</li>
+        <li>Updated the fabricator speed</li>
+        <li>Support for new turret types coming soon!</li>
+      </ul>
+      <h2>v1.0.1 Alpha (May 7 2024)</h2>
+      <ul>
+        <li>Fixed the mobile menu (again lol)</li>
+        <li>Reduced intensity of on-hover expansion in the calculator tool</li>
+      </ul>
+      <h2>v1.0.0 Alpha (May 3 2024)</h2>
+      <ul>
+        <li>Completely revamped the Ship Design Calculator! New features include: multiple shield batteries, a toggle to use shield cores or boosters, and a 4th section which diplays what materials the ship consumes within 20 minutes of use</li>
+        <li>In the Ship Design Calculator, some existing features have been reworked: ship speed, estimated ship area taken up by shields, and the ship sizing area</li>
+        <li>The ship speed calculation has been moved under-the-hood and is instead used in the thruster area which tells you whether or not you have enough thrusters</li>
+        <li>Finally, the ship sizing function converts between units automatically!</li>
+        <li>The ship area taken up by shields has been updated to be more realistic</li>
+        <li>Hard-caps on some inputs have been removed for ease of use and technical reasons</li>
+        <li>Various other performance improvements and visual enhancements</li>
+      </ul>
+      <h2>v0.3.3 Beta (April 24 2024)</h2>
+      <ul>
+        <li>Added the Blueprint Cost page which shows the cost of any blueprint in raw materials and specific items, it also shows the size of the blueprint</li>
+        <li>Hopefully fixed a bug with the mobile menu on the changelog page</li>
+        <li>Added a Privacy Policy to the footer of the homepage</li>
+      </ul>
+      <h2>v0.3.2 Beta (February 5 2024)</h2>
+      <ul>
+        <li>Added the resources page which shows various resources for the game</li>
+        <li>Added the accent color to more places</li>
+        <li>Added a flux to item conversion in the exchange rates</li>
+        <li>Refined visual effects</li>
+        <li>Added partnerships to the resources page</li>
+        <li>Optimized exchange rates to load much faster</li>
+        <li>Made the economy viewer mobile-friendly</li>
+      </ul>
+      <h2>v0.3.1 Beta (February 2 2024)</h2>
+      <ul>
+        <li>Added a mobile-friendly navigation bar</li>
+        <li>Added custom link highlights and other visual improvements</li>
+        <li>Adjusted item prices to be more accurate</li>
+      </ul>
+      <h2>v0.3.0 Beta (February 1 2024)</h2>
+      <ul>
+        <li>Added a new tool: Exchange Rates</li>
+        <li>Exchange rates shows the current price for items by calculating it's usefulness and then multiplying that by the ratio of new flux to new items to calculate it's rarity.</li>
+        <li>The prices are still a work in progress, if you think that they should be adjusted then go to the <a href="https://github.com/rowandwhelan/dsatool/discussions" target="_blank">DSATool Discussions</a> on Github</li>
+        <li>Removed light mode for the time being, it may be re-added later</li>
+        <li>Added a new navigation menu</li>
+      </ul>
+      <h2>v0.2.0 Beta (January 23 2024)</h2>
+      <ul>
+        <li>Implemented a graph for the economy tool</li>
+        <li>Removed the old text-based list for the economy tool</li>
+        <li>Added a calculation for loaders needed per turret</li>
+        <li>Added a description of DSATool to the homepage</li>
+        <li>Added DSA-IP as an official partner</li>
+      </ul>
+      <h2>v0.1.4 Beta (January 19 2024)</h2>
+      <ul>
+        <li>Added a core consumption calculation</li>
+        <li>Added a slider to determine what percent of maximum core consumption the core consumption calculation uses (go to zero for idle consumption calculation)</li>
+        <li>Added a conversion between ship blocks, rcs, and world blocks</li>
+        <li>Added a total damage per second calculation</li>
+      </ul>
+      <h2>v0.1.3 Beta (January 17 2024)</h2>
+      <ul>
+        <li>Fixed the positioning of the dark mode button (the dark mode header is a work in progress)</li>
+        <li>Improved the calculation for shield regen to take into account the shield leak (counts all shields as active)</li>
+      </ul>
+      <h2>v0.1.2 Beta (January 16 2024)</h2>
+      <ul>
+        <li>Added a dark mode (still a work in progress)</li>
+        <li>Improved formatting for Item Drops</li>
+        <li>Other minor fixes</li>
+      </ul>
+      <h2>v0.1.1 Beta (January 15 2024)</h2>
+      <ul>
+        <li>Added a new webpage: Item Drops (not a finalized name)</li>
+        <li>Bot drops shows only the bot drops txt file but this will likely be expanded upon with adding images of the bots and their stats, in addition to other sources of loot like pits and canary</li>
+      </ul>
+      <h2>v0.1.0 Beta (January 11 2024)</h2>
+      <ul>
+        <li>Moved to a new website: <a href="https://dsatool.com">dsatool.com</a></li>
+        <li>Separated the website into different pages including: the home page, the calculator tool, the economy data dumps viewer, and the changelog.</li>
+        <li>Fixed a bug that prevented inputting single numbers for ship size in the calculator.</li>
+        <li>Made non-input areas more clear in the calculator.</li>
+        <li>Added navigation between pages in the website.</li>
+      </ul>
+    </main>
+    <!--footer-->
+    <script type="module" src="/src/static.ts"></script>
+  </body>
+</html>

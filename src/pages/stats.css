@@ -1,0 +1,196 @@
+.below {
+  margin-top: 28px;
+  min-height: 900px;
+}
+.activity {
+  display: grid;
+  grid-template-columns: 198px minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  column-gap: 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 22px 14px 22px 26px;
+  border-radius: 10px;
+}
+.activity-plot {
+  display: contents;
+}
+.activity h2 {
+  font-size: 16px;
+  letter-spacing: -0.25px;
+}
+.activity h2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+}
+.activity h2 svg {
+  width: 16px;
+  color: var(--muted);
+}
+.activity h2 a:hover,
+.activity h2 a:hover svg {
+  text-decoration: none;
+  color: var(--accent);
+}
+.activity .chart,
+.activity > .bone,
+.activity > .activity-empty,
+.activity > .error {
+  grid-column: 2;
+  grid-row: 1/4;
+  align-self: center;
+}
+.active-column {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent);
+  border-radius: 12% 12% 0 0 / 3px 3px 0 0;
+}
+.ship-count {
+  grid-area: 2/1;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 13px;
+  min-height: 104px;
+}
+.ship-count[role="status"] {
+  align-content: center;
+  row-gap: 6px;
+}
+.ship-count b {
+  font: 650 40px/1.35 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1.5px;
+  color: var(--text);
+}
+.daily-change {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.daily-change svg {
+  width: 15px;
+  height: 15px;
+}
+.activity .period {
+  grid-area: 3/1;
+  justify-self: start;
+  margin-top: 12px;
+  background: var(--bg);
+}
+.activity .period span {
+  padding: 4px 9px;
+  min-width: 40px;
+}
+.ranking {
+  margin-top: 22px;
+}
+.ranking .spread {
+  border-bottom: 1px solid var(--line);
+}
+.ranking .segments {
+  font-size: 16px;
+  letter-spacing: -0.25px;
+}
+.ranking .all {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.all svg {
+  width: 16px;
+}
+@media (max-width: 760px) {
+  .activity {
+    grid-template-columns: 1fr auto;
+    padding: 14px 14px 6px;
+    align-items: center;
+    column-gap: 6px;
+  }
+  .activity .period {
+    margin: 0;
+    grid-area: 1/2;
+    justify-self: end;
+  }
+  .activity .period span {
+    padding: 6px;
+    min-width: 33px;
+  }
+  .ship-count {
+    display: grid;
+    grid-area: 2/1/3/-1;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    min-height: 48px;
+    align-items: center;
+    margin-block: 4px;
+  }
+  .ship-count b,
+  .ship-count .bone:first-child {
+    grid-row: 1/3;
+  }
+  .ship-count b {
+    font-size: 32px;
+    min-width: 4.45ch;
+  }
+  .ship-count time {
+    align-self: end;
+  }
+  .daily-change {
+    align-self: start;
+  }
+  .activity .chart,
+  .activity > .activity-empty,
+  .activity > .bone,
+  .activity > .error {
+    grid-area: 3/1/4/-1;
+    margin-inline: -10px;
+  }
+  .ranking {
+    margin-top: 14px;
+  }
+  .ranking .segments {
+    gap: 18px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 540px) {
+  .ranking {
+    display: flex;
+    flex-direction: column;
+  }
+  .ranking .spread {
+    display: contents;
+  }
+  .ranking .all {
+    order: 1;
+    align-self: center;
+    margin-top: 12px;
+    padding: 10px;
+  }
+  .ranking .segments {
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+    gap: 8px;
+    font-size: 14px;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 359px) {
+  .activity {
+    padding-inline: 10px;
+  }
+  .activity h2 {
+    font-size: 15px;
+  }
+  .ranking .segments {
+    font-size: 12px;
+  }
+}
