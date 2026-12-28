@@ -288,9 +288,8 @@
   .ship-body td .item {
     gap: 5px;
   }
-  .ship-body td .item img {
-    width: 24px;
-    height: 24px;
+  .ship-body td .icon {
+    --size: 24px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

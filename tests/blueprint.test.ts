@@ -90,7 +90,7 @@ describe("decodeBlueprint", () => {
 describe("materials", () => {
   const item = (id: number, recipe?: Item["recipe"]): [number, Item] => [
     id,
-    { id, name: `${id}`, desc: "", icon: "", rarity: 0, stack: 1, recipe },
+    { id, name: `${id}`, desc: "", icon: "", cell: 0, rarity: 0, stack: 1, recipe },
   ];
   const byId = new Map([
     item(1),

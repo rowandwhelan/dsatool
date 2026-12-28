@@ -32,9 +32,8 @@
   text-align: left;
   padding: 6px 10px;
 }
-.farm-picker .button .item img {
-  width: 26px;
-  height: 26px;
+.farm-picker .button .icon {
+  --size: 26px;
 }
 .farm-picker svg {
   width: 16px;
@@ -141,6 +140,42 @@
   font-size: 12px;
   border-bottom: 1px solid var(--line);
   min-height: 38px;
+}
+.loot-head button {
+  text-align: right;
+  color: inherit;
+}
+.loot-head button:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.loot-head .sorted {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: var(--text);
+}
+.loot-head .sorted svg {
+  width: 14px;
+  height: 14px;
+}
+button.farm-row {
+  width: 100%;
+  border-radius: 5px;
+}
+button.farm-row:hover {
+  background: var(--raised);
+}
+button.farm-row > span:last-child {
+  position: absolute;
+  right: 8px;
+  color: var(--muted);
+}
+button.farm-row > span:last-child svg {
+  width: 16px;
+  height: 16px;
 }
 .loot-panel .loot-head h2 {
   font-size: 16px;

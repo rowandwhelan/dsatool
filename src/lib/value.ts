@@ -10,7 +10,11 @@ export function fluxValues(items: Item[], data: PriceData): Map<number, number> 
   for (const item of items) {
     if (values.has(item.id) || !canCraft(item)) continue;
     const parts = Object.entries(materials({ [item.id]: 1 }, byId, false));
-    if (parts.every(([id]) => values.has(Number(id)))) values.set(item.id, parts.reduce((sum, [id, n]) => sum + n * values.get(Number(id))!, 0));
+    if (parts.every(([id]) => values.has(Number(id))))
+      values.set(
+        item.id,
+        parts.reduce((sum, [id, n]) => sum + n * values.get(Number(id))!, 0),
+      );
   }
   return values;
 }

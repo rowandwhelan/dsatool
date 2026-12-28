@@ -1,5 +1,5 @@
 import next from "lucide-static/icons/chevron-right.svg?raw";
-import { mount, Bone, BoneRows, Failed, Head, Icon, ItemLabel, Ready, Search } from "../ui/parts.tsx";
+import { mount, Bone, BoneRows, Failed, Head, Icon, ItemIcon, ItemLabel, Ready, Search } from "../ui/parts.tsx";
 import { useData, useItems, useParam } from "../ui/data.ts";
 import type { DropTable } from "../lib/types.ts";
 import { count, itemName, percent } from "../lib/format.ts";
@@ -56,7 +56,15 @@ function Drops() {
                   <section key={source.bot} class="drop-source">
                     {(!selected || rolls.length > 0) && (
                       <div class="drop-row loot-head">
-                        <h2>{selected ? "Item" : title}</h2>
+                        <h2>
+                          {selected ? (
+                            "Item"
+                          ) : (
+                            <button onClick={() => setSelected(source.bot)} title={`Show only ${title}`}>
+                              {title}
+                            </button>
+                          )}
+                        </h2>
                         {rolls.length > 0 && (
                           <>
                             <span>Quantity</span>
@@ -78,7 +86,7 @@ function Drops() {
                                   <ItemLabel item={item} />
                                 ) : (
                                   <span class={`item ${d.item ? "" : "muted"}`}>
-                                    <span class="noicon" />
+                                    <ItemIcon item={undefined} />
                                     {d.item ? itemName(d.item) : "Nothing"}
                                   </span>
                                 )}
@@ -129,8 +137,8 @@ function Drops() {
         </Ready>
       </section>
       <p class="note drop-notes">
-        Rates are rounded in the <a href="https://pub.drednot.io/prod/econ/bot_drops.txt">official tables</a>. Raven, Falcon and
-        tier II zones give double loot. Tier III gives triple loot.
+        From the <a href="https://pub.drednot.io/prod/econ/bot_drops.txt">official drop tables</a>. Raven, Falcon and tier II
+        zones give double loot. Tier III gives triple loot.
       </p>
     </>
   );

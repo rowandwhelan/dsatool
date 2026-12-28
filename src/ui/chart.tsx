@@ -1,9 +1,10 @@
 import type { ComponentChildren } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import x from "lucide-static/icons/x.svg?raw";
-import { compact, count, day } from "../lib/format.ts";
+import zoomOut from "lucide-static/icons/zoom-out.svg?raw";
+import { compact, count, day, flux } from "../lib/format.ts";
 import { Icon } from "./parts.tsx";
 import "./chart.css";
 
@@ -29,9 +30,10 @@ function ceiling(max: number) {
 const dateFormat = (months: boolean) =>
   new Intl.DateTimeFormat("en-US", { month: "short", ...(months ? { year: "2-digit" } : { day: "numeric" }), timeZone: "UTC" });
 
+/** Drag across a chart to look closer. The readout and keys then work inside the chosen days. */
 export function LineChart({
-  days,
-  series,
+  days: allDays,
+  series: allSeries,
   log = false,
   format = count,
   axis = compact,
@@ -59,6 +61,15 @@ export function LineChart({
   const box = useRef<HTMLDivElement>(null);
   const instance = useRef<uPlot | null>(null);
   const [index, setIndex] = useState<number | null>(null);
+  const [zoom, setZoom] = useState<{ days: string[]; from: number; to: number } | null>(null);
+  // A new period starts without the old zoom.
+  const inside = zoom?.days === allDays ? zoom : null;
+  const first = inside?.from ?? 0;
+  const days = useMemo(() => (inside ? allDays.slice(inside.from, inside.to + 1) : allDays), [allDays, inside]);
+  const series = useMemo(
+    () => (inside ? allSeries.map((s) => ({ ...s, values: s.values.slice(inside.from, inside.to + 1) })) : allSeries),
+    [allSeries, inside],
+  );
   const at = Math.min(index ?? days.length - 1, days.length - 1);
   const drawable = series.some((s) => s.values.some((n) => n !== null && (!log || n > 0)));
   useLayoutEffect(() => {
@@ -105,7 +116,7 @@ export function LineChart({
           y: false,
           x: !bars,
           points: { size: 9, show: !bars },
-          drag: { x: false, y: false },
+          drag: { x: days.length > 3, y: false, setScale: false, dist: 6 },
           lock: false,
           move: (u, left, top) => (left < 0 ? [left, top] : [u.valToPos(u.data[0][u.posToIdx(left)]!, "x"), top]),
         },
@@ -148,7 +159,18 @@ export function LineChart({
             points: { show: !bars && (days.length < 3 || (s.values.includes(null) && days.length <= 60)), size: 5 },
           })),
         ],
-        hooks: { setCursor: [highlight], draw: bars ? [highlight] : [] },
+        hooks: {
+          setCursor: [highlight],
+          draw: bars ? [highlight] : [],
+          setSelect: [
+            (u) => {
+              if (!u.select.width) return;
+              const [from, to] = [u.posToIdx(u.select.left), u.posToIdx(u.select.left + u.select.width)];
+              u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+              if (to - from > 1) setZoom({ days: allDays, from: first + from, to: first + to });
+            },
+          ],
+        },
       },
       [days.map((d) => Date.parse(d) / 1000), ...series.map((s) => (log ? s.values.map((v) => v || null) : s.values))],
       el,
@@ -173,14 +195,20 @@ export function LineChart({
   const value = (s: Series) => (s.values[at] == null ? "No data" : format(s.values[at]!));
   return (
     <div class={dailyBars ? "plot activity-plot" : "plot"}>
+      {inside && (
+        <button class="button zoom-out" onClick={() => setZoom(null)}>
+          <Icon svg={zoomOut} />
+          Show all days
+        </button>
+      )}
       {readout ? (
-        readout(at)
+        readout(first + at)
       ) : (
         <div class="readout">
           <time>{at >= 0 && day(days[at]!)}</time>
           {series.map((s) => (
             <div key={s.slot} class="trace">
-              <i class="swatch" style={{ background: `var(--series-${s.slot})` }} />
+              <i class="swatch chosen" style={{ background: `var(--series-${s.slot})` }} />
               <span>{s.name}</span>
               <b>{value(s)}</b>
               {remove && (
@@ -244,23 +272,47 @@ export function LineChart({
   );
 }
 
-export function Spark({ values }: { values: (number | null)[] }) {
-  const valid = values.filter((v) => v !== null);
-  if (valid.length < 2) return <span class="muted">No trend</span>;
-  const lo = Math.min(...valid),
-    hi = Math.max(...valid);
-  const path = values
-    .map((v, i) =>
-      v === null
-        ? ""
-        : `${values[i - 1] == null ? "M" : "L"}${(i * 94) / (values.length - 1)} ${hi === lo ? 14 : 25 - (22 * (v - lo)) / (hi - lo)}`,
-    )
-    .join(" ");
-  const last = values.at(-1);
+const SPARK = { width: 120, height: 32, pad: 4 };
+/** A small line in a table. Point at it to read the value on each day. */
+export function Spark({
+  values,
+  days,
+  format = flux,
+}: {
+  values: (number | null)[];
+  days: string[];
+  format?: (n: number) => string;
+}) {
+  const [at, setAt] = useState<number | null>(null);
+  const known = values.flatMap((v, i) => (v === null ? [] : [i]));
+  if (known.length < 2) return null;
+  const lo = Math.min(...known.map((i) => values[i]!)),
+    hi = Math.max(...known.map((i) => values[i]!));
+  const x = (i: number) => SPARK.pad + (i * (SPARK.width - 2 * SPARK.pad)) / (values.length - 1);
+  const y = (v: number) =>
+    hi === lo ? SPARK.height / 2 : SPARK.height - SPARK.pad - ((SPARK.height - 2 * SPARK.pad) * (v - lo)) / (hi - lo);
+  const path = known.map((i) => `${values[i - 1] == null ? "M" : "L"}${x(i)} ${y(values[i]!)}`).join(" ");
+  const shown = at ?? known.at(-1)!;
   return (
-    <svg class="spark" viewBox="-1 0 98 28" aria-hidden="true">
-      <path d={path} stroke="currentColor" stroke-width="1.65" fill="none" stroke-linejoin="round" />
-      {last != null && <circle cx={94} cy={hi === lo ? 14 : 25 - (22 * (last - lo)) / (hi - lo)} r={2.2} fill="currentColor" />}
-    </svg>
+    <span
+      class="spark"
+      onPointerMove={(e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        const target = ((e.clientX - box.left) / box.width) * SPARK.width;
+        setAt(known.reduce((best, i) => (Math.abs(x(i) - target) < Math.abs(x(best) - target) ? i : best)));
+      }}
+      onPointerLeave={() => setAt(null)}
+    >
+      <svg viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} aria-hidden="true">
+        {at !== null && <path d={`M${x(at)} 0V${SPARK.height}`} class="spark-line" />}
+        <path d={path} stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" />
+        <circle cx={x(shown)} cy={y(values[shown]!)} r={at === null ? 2.4 : 3.4} fill="currentColor" />
+      </svg>
+      {at !== null && (
+        <span class="spark-tip" style={{ left: `${(100 * x(at)) / SPARK.width}%` }}>
+          <b>{format(values[at]!)}</b> {day(days[at]!)}
+        </span>
+      )}
+    </span>
   );
 }

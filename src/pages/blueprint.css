@@ -1,0 +1,102 @@
+[data-page="blueprint"] textarea {
+  padding: 14px 16px;
+}
+.blueprint-value {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px 24px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.blueprint-value dt {
+  font-size: 13px;
+}
+.blueprint-value dd {
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
+  line-height: 1.35;
+}
+.blueprint-value small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.blueprint-value div:first-child dd {
+  color: var(--accent);
+}
+.blueprint-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.drawing {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 260px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0a0e0d;
+}
+@media (min-width: 901px) {
+  .drawing {
+    position: sticky;
+    top: 18px;
+  }
+}
+/* The frame has the shape of the ship, so that the marks fit the picture at every size. */
+.drawing > div {
+  position: relative;
+  cursor: crosshair;
+}
+.drawing canvas {
+  display: block;
+  max-width: 100%;
+  max-height: min(78vh, 760px);
+}
+.drawing svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.drawing rect {
+  fill: #72e5ab3d;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.drawing-tip {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, calc(-100% - 12px));
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #33443e;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.drawing-tip span {
+  color: #b9c7c1;
+}
+@media (max-width: 900px) {
+  .blueprint-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .blueprint-value {
+    grid-template-columns: 1fr 1fr;
+    padding: 14px;
+  }
+  .blueprint-value dd {
+    font-size: 18px;
+  }
+}

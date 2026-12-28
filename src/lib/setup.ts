@@ -1,14 +1,12 @@
-import { AMMO, CANNONS, MAX_MATRIX, MAX_SIZE, SECONDS_PER_FUEL, SPIN, type AmmoId, type Battery, type CannonId } from "./ship.ts";
+import { AMMO, CANNONS, MAX_MATRIX, MAX_SIZE, SPIN, type AmmoId, type Battery, type CannonId, type Range } from "./ship.ts";
 
 /** Everything the calculator needs to rebuild a ship. */
 export interface Setup {
   width: number;
   height: number;
   thrusters: number;
-  starter: number;
   /** Null fills every free position. */
   cannons: number | null;
-  seconds: number;
   batteries: Battery[];
   /** The battery with its projector switched on. Null switches them all on. */
   active: number | null;
@@ -19,19 +17,15 @@ export interface Setup {
   warp: boolean;
   cannon: CannonId;
   ammo: AmmoId;
-  /** Damage of one hit. Null uses the known value for the ammo. */
-  damage: number | null;
-  close: boolean;
+  range: Range;
   bounces: number;
   spin: keyof typeof SPIN;
-  burstRate: number;
   aiming: number;
   firing: number;
   minutes: number;
 }
 export const MAX_BATTERIES = 6;
 export const MAX_EQUIPMENT = 200;
-export const MAX_DAMAGE = 100_000;
 
 interface Field<T> {
   key: string;
@@ -40,14 +34,14 @@ interface Field<T> {
   read: (raw: string) => T | undefined;
   write?: (value: T) => string;
 }
-function parse(raw: string, max: number, whole = true, min = 0) {
+function parse(raw: string, max: number, whole = true) {
   const n = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN;
-  return n >= min && n <= max && (!whole || Number.isInteger(n)) ? n : undefined;
+  return n <= max && (!whole || Number.isInteger(n)) ? n : undefined;
 }
-const number = (key: string, start: number, max: number, whole = true, min = 0): Field<number> => ({
+const number = (key: string, start: number, max: number, whole = true): Field<number> => ({
   key,
   start,
-  read: (raw) => parse(raw, max, whole, min),
+  read: (raw) => parse(raw, max, whole),
 });
 const orNull = (key: string, max: number): Field<number | null> => ({ key, start: null, read: (raw) => parse(raw, max) });
 const flag = (key: string): Field<boolean> => ({
@@ -66,9 +60,7 @@ const FIELDS: { [K in keyof Setup]: Field<Setup[K]> } = {
   width: number("w", 30, MAX_SIZE),
   height: number("h", 30, MAX_SIZE),
   thrusters: number("thrusters", 12, MAX_EQUIPMENT),
-  starter: number("starter", 0, MAX_EQUIPMENT),
   cannons: orNull("cannons", MAX_EQUIPMENT),
-  seconds: number("burn", SECONDS_PER_FUEL, 86_400, false, 1),
   batteries: {
     key: "shields",
     start: [{ generators: 20, tanks: 10 }],
@@ -89,16 +81,16 @@ const FIELDS: { [K in keyof Setup]: Field<Setup[K]> } = {
   warp: flag("warp"),
   cannon: choice("cannon", "cannon", CANNONS),
   ammo: choice("ammo", "standard", AMMO),
-  damage: orNull("damage", MAX_DAMAGE),
-  close: flag("close"),
+  range: choice("hit", "far", { far: 1, near: 1, unarmed: 1 }),
   bounces: number("bounces", 0, 2),
   spin: choice("spin", "full", SPIN),
-  burstRate: number("burst", 0, 1000, false),
   aiming: number("aim", 0.5, 1, false),
   firing: number("firing", 0.5, 1, false),
   minutes: number("minutes", 20, 600),
 };
 const NAMES = Object.keys(FIELDS) as (keyof Setup)[];
+/** The names that a ship uses in the address bar. */
+export const FIELD_KEYS = NAMES.map((name) => FIELDS[name].key);
 
 /** Reads a ship from a link. Anything missing or invalid keeps its starting value. */
 export function readSetup(search: string): Setup {

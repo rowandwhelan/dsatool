@@ -18,9 +18,19 @@ Anarchic
 `;
 it("reads bots, empty bots and zone drops", () => {
   const [fool, none, zone] = parseDrops(TEXT);
-  expect(fool).toEqual({ bot: "Orange Fool", scope: "bot", tables: [[{ chance: 0.938, count: 12, item: "Standard Ammo" }, { chance: 0.063, count: 1, item: "Cannon (Packaged)" }]] });
+  expect(fool).toEqual({
+    bot: "Orange Fool",
+    scope: "bot",
+    tables: [
+      [
+        { chance: 0.938, count: 12, item: "Standard Ammo" },
+        { chance: 0.063, count: 1, item: "Cannon (Packaged)" },
+      ],
+    ],
+  });
   expect(none).toEqual({ bot: "Eliminator", scope: "bot", tables: [] });
   expect(zone).toMatchObject({ bot: "Anarchic", scope: "zone" });
   expect(zone!.tables[0]![1]).toEqual({ chance: 0.998, count: 0, item: null });
 });
-it("fails when the format changes", () => expect(() => parseDrops("Bot\n    Table 1\n        half: 3 Iron\n")).toThrow(/not understood/));
+it("fails when the format changes", () =>
+  expect(() => parseDrops("Bot\n    Table 1\n        half: 3 Iron\n")).toThrow(/not understood/));

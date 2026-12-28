@@ -28,12 +28,17 @@ export function useSelection(param: string, defaults: string[], valid: Set<strin
     chosen,
     slots,
     toggle,
+    /** Replaces every line. */
+    set: (ids: string[]) => write(ids.slice(0, MAX_SERIES).join(separator)),
     full,
     remove: (slot: number) => toggle(slots[slot - 1]!),
     clear: () => write("none"),
     swatch: (id: string) => (
-      <i class="swatch" style={slots.includes(id) ? { background: `var(--series-${slots.indexOf(id) + 1})` } : undefined} />
+      <i
+        class={slots.includes(id) ? "swatch chosen" : "swatch"}
+        style={slots.includes(id) ? { background: `var(--series-${slots.indexOf(id) + 1})` } : undefined}
+      />
     ),
-    help: full ? "Remove a line to compare another." : "Select rows to compare up to six lines.",
+    help: full ? "Remove a line to compare another." : "Select rows to add lines, up to six.",
   };
 }

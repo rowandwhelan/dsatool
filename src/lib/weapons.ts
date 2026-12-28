@@ -18,7 +18,10 @@ export function usage(days: WeaponDay[], by: GroupBy): Usage[] {
   const found = new Map<string, Usage>();
   days.forEach((d, i) => {
     for (const [key, [ship, bot, miss]] of Object.entries(d.shots)) {
-      const [weapon, ammo] = key.replace(" (Split)", "").replace(/\u03b2 /, "Beta ").split(" > ") as [string, string];
+      const [weapon, ammo] = key
+        .replace(" (Split)", "")
+        .replace(/\u03b2 /, "Beta ")
+        .split(" > ") as [string, string];
       const name = by === "ammo" ? ammo : by === "weapon" ? weapon : `${weapon}, ${ammo}`;
       let u = found.get(name);
       if (!u) found.set(name, (u = { name, shots: 0, ship: 0, bot: 0, daily: days.map(() => 0) }));

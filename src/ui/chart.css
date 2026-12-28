@@ -75,9 +75,64 @@
   grid-area: 1/2;
 }
 .spark {
-  width: 94px;
-  height: 28px;
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  width: 120px;
   color: var(--accent);
+  cursor: crosshair;
+}
+/* A larger target than the line itself. */
+.spark::before {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
+@media (max-width: 480px) {
+  .spark {
+    width: 84px;
+  }
+}
+.spark svg {
+  width: 100%;
+  height: auto;
+}
+.spark-line {
+  stroke: var(--muted);
+  opacity: 0.6;
+}
+.spark-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #33443e;
+  color: #cfdad5;
+  font-size: 12px;
+  font-weight: 450;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.spark-tip b {
+  color: var(--text);
+  margin-right: 4px;
+}
+.plot {
+  position: relative;
+}
+.zoom-out {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 12px;
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 12px;
+}
+.chart .u-select {
+  background: #72e5ab26;
 }
 .plot-empty {
   min-height: 200px;

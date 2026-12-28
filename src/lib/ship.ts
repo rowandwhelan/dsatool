@@ -81,28 +81,39 @@ export const toUnit = (blocks: number, unit: Unit) =>
 export const fromUnit = (n: number, unit: Unit) =>
   Math.max(0, Math.min(MAX_SIZE, Math.round(unit === "blocks" ? n : unit === "cannons" ? n * 3 : n * 8 - 2)));
 
+export const SPEED_LIMIT = 60;
 export function hull(width: number, height: number, thrusters: number) {
   const slots = width > 0 && height > 0 ? Math.floor(width / 3) * 2 + Math.floor(height / 3) * 2 : 0;
   return { slots, cannonSlots: Math.max(0, slots - thrusters) };
 }
 
 /**
- * One Thruster Fuel lasts two minutes and one Explosive lasts one minute, from the community wiki:
- * https://drednotio.fandom.com/wiki/Thruster. The game does not publish a duration.
+ * Top speed with thrusters spread evenly around the hull, from tests on ships for the first version of this tool.
+ * A thruster pushes with 1000 forwards and 250 to each side. Larger hulls need more push.
  */
-export const SECONDS_PER_FUEL = 120;
-/** Starter thrusters use no fuel. */
-export function thrusterFuel(powered: number, minutes: number, secondsPerFuel: number) {
-  return powered === 0 || minutes === 0 ? 0 : secondsPerFuel > 0 ? powered * Math.ceil((minutes * 60) / secondsPerFuel) : null;
+export const topSpeed = (width: number, height: number, thrusters: number) =>
+  Math.min(SPEED_LIMIT, Math.floor((20 + 0.4 * (thrusters * 750 + 1125)) / (2 * Math.sqrt((width + 2) * (height + 2)))));
+
+/** The fewest thrusters that reach the speed limit. */
+export function thrustersForTopSpeed(width: number, height: number) {
+  let n = 0;
+  while (topSpeed(width, height, n) < SPEED_LIMIT) n++;
+  return n;
 }
 
+/** Each thruster burns one Thruster Fuel a minute. */
+export const thrusterFuel = (thrusters: number, minutes: number) => thrusters * minutes;
+
 export const CANNONS = {
-  cannon: { name: "Cannon", rate: 1 / 1.5, saves: 0 },
-  acute: { name: "Acute Cannon", rate: 1, saves: 0 },
-  obtuse: { name: "Obtuse Cannon", rate: 1 / 2, saves: 2 / 3 },
-  machine: { name: "Machine Cannon", rate: 2, saves: 0 },
-  burst: { name: "Burst Cannon", rate: null, saves: 0 },
+  cannon: { name: "Cannon", id: 226, rate: 1 / 1.5, saves: 0 },
+  acute: { name: "Acute Cannon", id: 263, rate: 1, saves: 0 },
+  obtuse: { name: "Obtuse Cannon", id: 265, rate: 1 / 2, saves: 2 / 3 },
+  machine: { name: "Machine Cannon", id: 229, rate: 2, saves: 0 },
+  // The delay between bursts is not constant, so a burst cannon has damage for one burst and no rate.
+  burst: { name: "Burst Cannon", id: 228, rate: null, saves: 0 },
 };
+/** Shots in one burst with three burst charges, the most that fit. */
+export const BURST_SHOTS = 4;
 export type CannonId = keyof typeof CANNONS;
 export const AMMO = {
   standard: { name: "Standard", id: 150 },
@@ -118,47 +129,44 @@ export const AMMO = {
   betaFlak: { name: "Beta Flak", id: 401 },
 };
 export type AmmoId = keyof typeof AMMO;
-/**
- * The game does not publish these. They come from this tool's update of July 31, 2024, after the rebalance of July 22.
- * The wiki still shows the older values. The beta versions have no known value, so they start from the regular ammo.
- */
-export const HITS_2024: Partial<Record<AmmoId, number>> = {
-  sniper: 150,
-  scatter: 300,
-  flak: 300,
-  punch: 75,
-  yank: 75,
-  betaScatter: 300,
-  betaFlak: 300,
-};
+/** Where a shot hits: after flak splits, before it splits, or before beta ammo arms (2 world blocks). */
+export type Range = "far" | "near" | "unarmed";
 export interface Hit {
   ammo: AmmoId;
-  close?: boolean;
+  range?: Range;
   bounces?: number;
-  /** Damage of one hit before any selected bounce or arming modifier. Omit to use the 2024 value. */
-  measured?: number | null;
 }
-export function damage({ ammo, close, bounces = 0, measured }: Hit) {
+/**
+ * Damage of one shot, from least to most.
+ * Standard, slug, sniper bounces and the beta rules are in https://drednot.io/changelog.html.
+ * ScatterShot, flak, punch and yank were tested in the game after the cannon balance update of July 22, 2024.
+ * Beta ammo has the damage of its regular type unless the changelog says otherwise.
+ */
+export function damage({ ammo, range = "far", bounces = 0 }: Hit): readonly [number, number] {
+  const armed = range === "unarmed" ? 0.5 : 1;
   switch (ammo) {
     case "standard":
-      return [200, 200] as const;
+      return [200, 200];
     case "slug":
-      return [200, 400] as const;
+      return [200, 400];
+    case "sniper":
+      return bounces > 0 ? [300, 300] : [150, 150];
+    case "scatter":
+    case "betaScatter":
+      return [300, 300];
+    case "flak":
+      return range === "far" ? [300, 300] : [150, 150];
+    case "betaFlak":
+      return range === "far" ? [300, 300] : [150 * armed, 150 * armed];
+    case "punch":
+    case "yank":
+      return [75, 75];
     case "betaSlug":
-      return close ? ([125, 125] as const) : ([250, 250] as const);
+      return [250 * armed, 250 * armed];
     case "betaSniper": {
-      // The published range is exponential in flight time. No curve or time
-      // constant is published, so show bounds, including the arming penalty.
-      if (close) return [75, 150] as const;
-      const bonus = 50 * Math.min(2, bounces);
-      return [150 + bonus, 300 + bonus] as const;
-    }
-    default: {
-      let hit = measured ?? HITS_2024[ammo];
-      if (hit === undefined) return null;
-      if (ammo === "sniper" && bounces > 0) hit += 150;
-      if (ammo === "betaFlak" && close) hit /= 2;
-      return [hit, hit] as const;
+      // Damage grows from 150 to 300 with flight time. An unarmed shot does not bounce.
+      const bonus = range === "unarmed" ? 0 : 50 * Math.min(2, bounces);
+      return [(150 + bonus) * armed, (300 + bonus) * armed];
     }
   }
 }
@@ -166,7 +174,6 @@ export const SPIN = { start: 1 / 3, ten: 1, full: 2 };
 export interface WeaponInput extends Hit {
   cannon: CannonId;
   spin?: keyof typeof SPIN;
-  burstRate?: number;
   count: number;
   aiming: number;
   firing: number;
@@ -175,20 +182,28 @@ export interface WeaponInput extends Hit {
 }
 const up = (n: number) => Math.max(0, Math.ceil(n - 1e-6));
 export function weapons(input: WeaponInput) {
-  const { cannon, count, aiming, firing, minutes, spin = "full", warp, burstRate } = input;
+  const { cannon, count, aiming, firing, minutes, spin = "full", warp } = input;
   const gun = CANNONS[cannon];
-  const base = cannon === "machine" ? SPIN[spin] : (gun.rate ?? (burstRate || null));
-  const rate = base === null ? null : base * (warp ? 0.5 : 1);
-  const hits = damage(input);
-  const shots = !count || !aiming || !firing ? 0 : rate === null ? null : count * aiming * rate * firing;
-  const used = shots === null ? null : shots * (1 - gun.saves);
-  const dps = shots === 0 ? { min: 0, max: 0 } : shots === null || !hits ? null : { min: shots * hits[0], max: shots * hits[1] };
+  const [least, most] = damage(input);
+  const inRange = count * aiming;
+  if (gun.rate === null) {
+    const shots = inRange * BURST_SHOTS;
+    return { burst: { shots, damage: { min: shots * least, max: shots * most } }, steady: null };
+  }
+  const rate = (cannon === "machine" ? SPIN[spin] : gun.rate) * (warp ? 0.5 : 1);
+  const shots = inRange * rate;
+  const used = shots * firing * (1 - gun.saves);
   return {
-    dps,
-    shots,
-    rate,
-    ammo: minutes === 0 ? 0 : used === null ? null : up(used * minutes * 60),
-    roundsPerSecond: used,
-    loadersPerCannon: shots === 0 ? 0 : rate === null ? null : up(rate * (1 - gun.saves) * 1.5),
+    burst: null,
+    steady: {
+      /** Damage each second while the cannons fire. */
+      dps: { min: shots * least, max: shots * most },
+      shots,
+      rate,
+      /** Ammo for the whole fight, with the pauses. */
+      ammo: up(used * minutes * 60),
+      roundsPerSecond: used,
+      loadersPerCannon: count ? up(rate * (1 - gun.saves) * 1.5) : 0,
+    },
   };
 }

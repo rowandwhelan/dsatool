@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   AMMO,
-  SECONDS_PER_FUEL,
+  damage,
   fromUnit,
   hull,
   shields,
-  damage,
   thrusterFuel,
+  thrustersForTopSpeed,
+  topSpeed,
   toUnit,
   weapons,
   type AmmoId,
@@ -94,60 +95,88 @@ describe("hull", () => {
     expect(toUnit(30, "world")).toBe(4);
     expect(fromUnit(500, "blocks")).toBe(78);
   });
-  it("only counts complete positions and uses measured fuel duration per thruster", () => {
+  it("only counts complete positions", () => {
     expect(hull(30, 30, 12)).toEqual({ slots: 40, cannonSlots: 28 });
     expect(hull(0, 30, 0).slots).toBe(0);
-    expect(thrusterFuel(12, 20, SECONDS_PER_FUEL)).toBe(120);
-    expect(thrusterFuel(3, 10, 90)).toBe(21);
-    expect(thrusterFuel(0, 10, 0)).toBe(0);
+    expect(hull(0, 0, 0)).toMatchObject({ slots: 0, cannonSlots: 0 });
   });
-  it("handles a ship with no room", () => expect(hull(0, 0, 0)).toMatchObject({ slots: 0, cannonSlots: 0 }));
+  it("burns one fuel a minute in each thruster", () => expect(thrusterFuel(12, 20)).toBe(240));
+  it("gives the same number of thrusters for top speed as the first version of the tool", () => {
+    expect(thrustersForTopSpeed(30, 30)).toBe(12);
+    // Copied from calculateSpeed() in the first version, which wrote "at speed limit, perfect!".
+    const speed = (x: number, y: number, n: number) =>
+      Math.floor((20 + 0.4 * (n * 750 + 1125)) / (((x + 2) * (y + 2)) ** 0.5 * 2));
+    const perfect = (x: number, y: number, n: number) => !(speed(x, y, n - 1) > 60) && !(speed(x, y, n) < 60);
+    for (let x = 6; x <= 78; x += 3)
+      for (let y = 6; y <= 78; y += 3) expect(perfect(x, y, thrustersForTopSpeed(x, y)), `${x} by ${y}`).toBe(true);
+  });
+  it("never goes over the speed limit", () => {
+    expect(topSpeed(30, 30, 12)).toBe(60);
+    expect(topSpeed(30, 30, 40)).toBe(60);
+    expect(topSpeed(30, 30, 6)).toBeLessThan(60);
+  });
 });
 
 describe("weapons", () => {
   const input = { cannon: "cannon", ammo: "standard", count: 28, aiming: 0.5, firing: 0.5, minutes: 20 } as const;
-  it("gives damage and ammo for normal cannons", () => {
-    const w = weapons(input);
-    expect(w.dps!.max).toBeCloseTo(933.33, 2);
-    expect(w).toMatchObject({ ammo: 5600, loadersPerCannon: 1 });
+  it("gives damage while firing, and ammo for the whole fight", () => {
+    const { steady } = weapons(input);
+    // The first version of the tool gave the same 1,867 for this ship.
+    expect(steady!.dps.max).toBeCloseTo(1866.67, 2);
+    expect(steady).toMatchObject({ ammo: 5600, loadersPerCannon: 1 });
+    expect(weapons({ ...input, firing: 1 }).steady).toMatchObject({ dps: steady!.dps, ammo: 11200 });
   });
   it("expects two thirds of the ammo saved with obtuse cannons", () =>
-    expect(weapons({ ...input, cannon: "obtuse" }).ammo).toBe(1400));
+    expect(weapons({ ...input, cannon: "obtuse" }).steady!.ammo).toBe(1400));
   it("shows zero supplies without a minus sign when no cannons fit", () => {
-    const result = weapons({ ...input, count: 0 });
-    for (const amount of [result.ammo, result.shots, result.loadersPerCannon, result.dps?.max]) expect(amount).toBe(0);
+    const { steady } = weapons({ ...input, count: 0 });
+    for (const amount of [steady!.ammo, steady!.shots, steady!.loadersPerCannon, steady!.dps.max]) expect(amount).toBe(0);
   });
   it("needs more loaders for faster cannons", () => {
-    expect(weapons({ ...input, cannon: "acute" }).loadersPerCannon).toBe(2);
-    expect(weapons({ ...input, cannon: "machine" }).loadersPerCannon).toBe(3);
+    expect(weapons({ ...input, cannon: "acute" }).steady!.loadersPerCannon).toBe(2);
+    expect(weapons({ ...input, cannon: "machine" }).steady!.loadersPerCannon).toBe(3);
   });
-  it("has a damage value for every ammo, and prefers the player's own reading", () => {
-    for (const ammo of Object.keys(AMMO) as AmmoId[]) expect(damage({ ammo }), ammo).not.toBeNull();
-    expect(damage({ ammo: "flak" })).toEqual([300, 300]);
-    expect(damage({ ammo: "flak", measured: null })).toEqual([300, 300]);
-    expect(damage({ ammo: "flak", measured: 0 })).toEqual([0, 0]);
-    expect(damage({ ammo: "punch" })).toEqual([75, 75]);
-    expect(damage({ ammo: "sniper", bounces: 1 })).toEqual([300, 300]);
-    expect(damage({ ammo: "betaFlak", close: true })).toEqual([150, 150]);
-    expect(damage({ ammo: "sniper", measured: 120, bounces: 2 })).toEqual([270, 270]);
-    expect(damage({ ammo: "betaFlak", measured: 120, close: true })).toEqual([60, 60]);
-    expect(damage({ ammo: "betaScatter", measured: 120, close: true })).toEqual([120, 120]);
+  it("gives a burst cannon the damage of one burst, because its delay changes", () => {
+    const w = weapons({ ...input, cannon: "burst" });
+    expect(w).toEqual({ steady: null, burst: { shots: 56, damage: { min: 11200, max: 11200 } } });
   });
-  it("models armed and unarmed damage from the June 2026 update", () => {
-    expect(damage({ ammo: "betaSlug", close: true })).toEqual([125, 125]);
-    expect(damage({ ammo: "betaSlug" })).toEqual([250, 250]);
-    expect(damage({ ammo: "betaSniper", close: true, bounces: 2 })).toEqual([75, 150]);
-    expect(damage({ ammo: "betaSniper", bounces: 1 })).toEqual([200, 350]);
-    expect(damage({ ammo: "betaSniper", bounces: 2 })).toEqual([250, 400]);
-    expect(damage({ ammo: "slug" })).toEqual([200, 400]);
-  });
-  it("applies spin milestones, warp and firing duty to supplies and average damage", () => {
+  it("applies spin and warp to the rate", () => {
     const machine = { ...input, cannon: "machine" } as const;
-    expect(weapons({ ...machine, spin: "start" }).rate).toBeCloseTo(1 / 3);
-    expect(weapons({ ...machine, spin: "ten" }).rate).toBe(1);
-    expect(weapons({ ...machine, spin: "full" }).rate).toBe(2);
-    expect(weapons({ ...input, warp: true }).ammo).toBe(2800);
-    expect(weapons({ ...input, firing: 0 })).toMatchObject({ dps: { min: 0, max: 0 }, ammo: 0, loadersPerCannon: 0 });
-    expect(weapons({ ...input, cannon: "burst" })).toMatchObject({ ammo: null, dps: null });
+    expect(weapons({ ...machine, spin: "start" }).steady!.rate).toBeCloseTo(1 / 3);
+    expect(weapons({ ...machine, spin: "ten" }).steady!.rate).toBe(1);
+    expect(weapons(machine).steady!.rate).toBe(2);
+    expect(weapons({ ...input, warp: true }).steady!.ammo).toBe(2800);
+  });
+});
+
+describe("damage", () => {
+  it("has a tested or published value for every ammo", () => {
+    const all = Object.fromEntries((Object.keys(AMMO) as AmmoId[]).map((ammo) => [ammo, damage({ ammo })]));
+    expect(all).toEqual({
+      standard: [200, 200],
+      slug: [200, 400],
+      sniper: [150, 150],
+      scatter: [300, 300],
+      flak: [300, 300],
+      punch: [75, 75],
+      yank: [75, 75],
+      betaSniper: [150, 300],
+      betaSlug: [250, 250],
+      betaScatter: [300, 300],
+      betaFlak: [300, 300],
+    });
+  });
+  it("adds bounces", () => {
+    expect(damage({ ammo: "sniper", bounces: 1 })).toEqual([300, 300]);
+    expect(damage({ ammo: "betaSniper", bounces: 2 })).toEqual([250, 400]);
+  });
+  it("halves beta ammo that has not armed, and flak that has not split", () => {
+    expect(damage({ ammo: "flak", range: "near" })).toEqual([150, 150]);
+    expect(damage({ ammo: "betaFlak", range: "near" })).toEqual([150, 150]);
+    expect(damage({ ammo: "betaFlak", range: "unarmed" })).toEqual([75, 75]);
+    expect(damage({ ammo: "betaSlug", range: "unarmed" })).toEqual([125, 125]);
+    expect(damage({ ammo: "betaSniper", range: "unarmed", bounces: 2 })).toEqual([75, 150]);
+    // The changelog: Beta ScatterShot "does not and will not" have an arming penalty.
+    expect(damage({ ammo: "betaScatter", range: "unarmed" })).toEqual([300, 300]);
   });
 });

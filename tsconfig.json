@@ -13,7 +13,10 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "paths": { "dsabp-js": ["./node_modules/dsabp-js/dist/index.d.ts"] }
+    "paths": {
+      "dsabp-js": ["./node_modules/dsabp-js/dist/index.d.ts"],
+      "dsabp-js-img": ["./node_modules/dsabp-js-img/dist/index.d.ts"]
+    }
   },
   "include": ["src", "pipeline", "tests", "vite.config.ts"]
 }

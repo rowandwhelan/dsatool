@@ -7,9 +7,7 @@ const custom: Setup = {
   width: 78,
   height: 12,
   thrusters: 9,
-  starter: 2,
   cannons: 0,
-  seconds: 90.5,
   batteries: [
     { generators: 20, tanks: 10 },
     { generators: 0, tanks: 4 },
@@ -22,11 +20,9 @@ const custom: Setup = {
   warp: true,
   cannon: "machine",
   ammo: "betaFlak",
-  damage: 0,
-  close: true,
+  range: "unarmed",
   bounces: 2,
   spin: "ten",
-  burstRate: 1.25,
   aiming: 1,
   firing: 0,
   minutes: 0,
@@ -40,7 +36,7 @@ describe("ship links", () => {
   });
   it("only writes what changed", () => expect(writeSetup({ ...start, width: 45 })).toBe("w=45"));
   it.each([
-    "?w=-1&h=1e9&thrusters=1.5&load=2&burn=0&minutes=abc&damage=&aim=NaN",
+    "?w=-1&h=1e9&thrusters=1.5&load=2&minutes=abc&puzzles=&aim=NaN",
     "?ammo=toString&cannon=__proto__&fuel=coal&spin=&safe=yes&warp=0",
     "?shields=20x10x5&projector=0",
     "?shields=1x1_1x1_1x1_1x1_1x1_1x1_1x1",

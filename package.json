@@ -10,7 +10,7 @@
     "dev": "vite",
     "data": "tsx pipeline/run.ts",
     "data:snapshot": "tsx pipeline/run.ts --snapshot",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node tools/prerender.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:ui": "node tests/browser.mjs"
@@ -23,9 +23,13 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/pngjs": "^6.0.5",
     "dsabp-js": "^0.4.13",
+    "dsabp-js-img": "^0.1.0",
     "lucide-static": "^1.96.0",
     "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "preact-render-to-string": "^6.8.4",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

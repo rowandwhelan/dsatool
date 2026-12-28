@@ -14,6 +14,8 @@ export interface Item {
   name: string;
   desc: string;
   icon: string;
+  /** Place in the icon sheet. */
+  cell: number;
   rarity: number;
   stack: number;
   recipe?: Recipe;
@@ -93,6 +95,19 @@ export interface PriceData {
 }
 
 export type ShipIndexRow = [hex: string, name: string, color: number, lastSeen: string];
+/** Every ship, stored by column. See shipIndex.ts. */
+export interface PackedShips {
+  newest: string;
+  codes: string;
+  names: string;
+  colors: string;
+  days: string;
+}
+/** The ships that a visitor sees before searching. */
+export interface RecentShips {
+  total: number;
+  rows: ShipIndexRow[];
+}
 
 export interface ShipTransfer {
   time: number;

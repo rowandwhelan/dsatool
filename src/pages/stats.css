@@ -1,3 +1,7 @@
+.below {
+  margin-top: 28px;
+  min-height: 900px;
+}
 .activity {
   display: grid;
   grid-template-columns: 198px minmax(0, 1fr);
@@ -11,22 +15,22 @@
 .activity-plot {
   display: contents;
 }
-.activity h1 {
+.activity h2 {
   font-size: 16px;
   letter-spacing: -0.25px;
 }
-.activity h1 a {
+.activity h2 a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   color: inherit;
 }
-.activity h1 svg {
+.activity h2 svg {
   width: 16px;
   color: var(--muted);
 }
-.activity h1 a:hover,
-.activity h1 a:hover svg {
+.activity h2 a:hover,
+.activity h2 a:hover svg {
   text-decoration: none;
   color: var(--accent);
 }
@@ -103,78 +107,6 @@
 .all svg {
   width: 16px;
 }
-.board {
-  animation: appear 0.16s ease-out;
-  counter-reset: rank;
-  --trend: 102px;
-}
-.board > :is(a, div) {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 13% 18% 20% 14%;
-  align-items: center;
-  text-align: right;
-  min-height: 52px;
-  padding-inline: 16px;
-  border-bottom: 1px solid var(--subtle);
-  gap: 0;
-}
-.board > div {
-  min-height: 38px;
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--panel);
-  color: var(--muted);
-}
-.board > a {
-  color: #c4d2cc;
-  counter-increment: rank;
-}
-.board > a:before,
-.board > div:before {
-  content: counter(rank);
-  font-size: 12px;
-  text-align: left;
-  color: var(--muted);
-}
-.board > div:before {
-  content: "";
-}
-.board > a:hover,
-.board > a:focus-visible {
-  background: var(--panel);
-  text-decoration: none;
-}
-.board a > :first-child,
-.board b {
-  color: var(--text);
-}
-.board > :is(a, div) > :first-child {
-  text-align: left;
-}
-.board a:hover > :first-child {
-  color: var(--accent);
-}
-.board .item {
-  gap: 14px;
-}
-.board:has(.spark) > div > :nth-child(4) {
-  justify-self: end;
-  width: var(--trend);
-  text-align: left;
-}
-.board .spark {
-  margin-left: auto;
-  width: var(--trend);
-}
-.board b {
-  font-weight: 600;
-}
-@media (max-width: 900px) {
-  .board > :is(a, div) {
-    padding-inline: 10px;
-    grid-template-columns: 26px minmax(0, 1fr) 13% 19% 19% 13%;
-  }
-}
 @media (max-width: 760px) {
   .activity {
     grid-template-columns: 1fr auto;
@@ -228,21 +160,6 @@
     gap: 18px;
     font-size: 15px;
   }
-  .board > :is(a, div) {
-    grid-template-columns: minmax(0, 1fr) 95px 80px;
-    padding-inline: 8px;
-  }
-  .board > :is(a, div) > :nth-child(2),
-  .board > :is(a, div) > :nth-child(3),
-  .board > :is(a, div):before {
-    display: none;
-  }
-  .board .item {
-    gap: 10px;
-  }
-  .board {
-    --trend: 80px;
-  }
 }
 @media (max-width: 540px) {
   .ranking {
@@ -265,36 +182,15 @@
     font-size: 14px;
     justify-content: space-between;
   }
-  .board > :is(a, div) {
-    grid-template-columns: minmax(0, 1fr) 74px 66px;
-    padding-inline: 6px;
-  }
-  .board {
-    --trend: 72px;
-  }
-  .board a,
-  .board b {
-    font-size: 13px;
-  }
-  .board > div {
-    font-size: 11px;
-  }
 }
 @media (max-width: 359px) {
   .activity {
     padding-inline: 10px;
   }
-  .activity h1 {
+  .activity h2 {
     font-size: 15px;
   }
   .ranking .segments {
     font-size: 12px;
-  }
-  .board > :is(a, div) {
-    grid-template-columns: minmax(0, 1fr) 68px 60px;
-    padding-inline: 4px;
-  }
-  .board {
-    --trend: 68px;
   }
 }

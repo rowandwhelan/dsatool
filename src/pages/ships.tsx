@@ -1,10 +1,12 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import arrowLeft from "lucide-static/icons/arrow-left.svg?raw";
 import previous from "lucide-static/icons/chevron-left.svg?raw";
 import next from "lucide-static/icons/chevron-right.svg?raw";
 import { type Column, mount, Bone, BoneRows, Failed, Head, Icon, ItemLabel, Search, Segments, Table } from "../ui/parts.tsx";
 import { useData, useItems, useParam } from "../ui/data.ts";
-import type { Counts, Item, PriceData, ShipIndexRow, ShipRecord, ShipShard } from "../lib/types.ts";
+import type { Counts, Item, PackedShips, PriceData, RecentShips, ShipIndexRow, ShipRecord, ShipShard } from "../lib/types.ts";
+import { unpackShips } from "../lib/shipIndex.ts";
 import { count, day, flux, matches, moment } from "../lib/format.ts";
 import { fluxValues, total } from "../lib/value.ts";
 import { shipCode, shipDirectory, validRecord, validIndex } from "../lib/shipLookup.ts";
@@ -17,7 +19,7 @@ const VIEWS = [
 ] as const;
 const FILTERS = [
   ["all", "All activity"],
-  ["trade", "Likely trades"],
+  ["trade", "Trades"],
   ["transfer", "Transfers"],
   ["loot", "Loot"],
 ] as const;
@@ -25,7 +27,7 @@ type Filter = (typeof FILTERS)[number][0];
 type View = (typeof VIEWS)[number][0];
 type Directory = ReturnType<typeof shipDirectory>;
 type Open = (code: string) => void;
-const RESULTS = 12;
+const RESULTS = 50;
 const EVENTS = 25;
 
 function Identity({ row }: { row: ShipIndexRow }) {
@@ -55,7 +57,7 @@ function Goods({ label, items, byId }: { label: string; items: Counts; byId: Map
 interface Contents {
   ship: ShipRecord;
   byId: Map<number, Item>;
-  directory: Directory;
+  directory: Directory | null;
   open: Open;
 }
 
@@ -85,23 +87,25 @@ function Activity({ ship, directory, byId, open }: Contents) {
         </select>
         <span class="muted">Last 30 days</span>
       </div>
-      {!moves.length && <p class="ship-empty muted">{filter === "all" ? "No activity between ships." : "No matching activity."}</p>}
+      {!moves.length && (
+        <p class="ship-empty muted">{filter === "all" ? "No activity between ships." : "No matching activity."}</p>
+      )}
       {moves.slice(0, shown).map((t, i) => {
-        const other = directory.byCode.get(t.other);
+        const other = directory?.byCode.get(t.other);
         const label =
           t.kind === "loot"
             ? Object.keys(t.got).length
               ? "Looted"
               : "Looted by"
             : t.kind === "trade"
-              ? "Likely trade with"
+              ? "Trade with"
               : "Transfer with";
         return (
           <article class="ship-event" key={i}>
             <header>
               <div>
                 {label}{" "}
-                {other ? (
+                {
                   <a
                     href={`?ship=${t.other}`}
                     onClick={(event) => {
@@ -111,11 +115,10 @@ function Activity({ ship, directory, byId, open }: Contents) {
                       open(t.other);
                     }}
                   >
-                    <bdi>{other[1].trim() || "Unnamed ship"}</bdi> <code>{`{${t.other}}`}</code>
+                    {other && <bdi>{other[1].trim() || "Unnamed ship"} </bdi>}
+                    <code>{`{${t.other}}`}</code>
                   </a>
-                ) : (
-                  <code>{`{${t.other}}`}</code>
-                )}
+                }
               </div>
               <span class="muted">{moment(t.time)}</span>
               <span class="muted">
@@ -135,13 +138,9 @@ function Activity({ ship, directory, byId, open }: Contents) {
           Show more ({count(moves.length - shown)} left)
         </button>
       )}
-      <details class="more ship-help">
-        <summary>How activity is classified</summary>
-        <p class="note">
-          Likely trades are two-way exchanges in Freeport. Transfers include gifts, moves between ships with the same owner and
-          exchanges in the Ephemeral realm. Ephemeral trades do not affect prices.
-        </p>
-      </details>
+      <p class="note ship-help">
+        A trade is an exchange in Freeport that matches market prices. A transfer is any other move between ships.
+      </p>
     </>
   );
 }
@@ -194,7 +193,7 @@ function Inventory({
         {farmed && <span class="muted">Last 30 days</span>}
       </div>
       {rows.length ? (
-        <Table rows={rows} id={(r) => r.id} start={["n", -1]} columns={columns} />
+        <Table rows={rows} id={(r) => r.id} start={["n", -1]} columns={columns} href={(r) => `/prices/?item=${r.id}`} />
       ) : (
         <p class="ship-empty muted">No matching items.</p>
       )}
@@ -202,52 +201,56 @@ function Inventory({
   );
 }
 
-function Details({ row, directory, open }: { row: ShipIndexRow; directory: Directory; open: Open }) {
-  const [code] = row;
-  const shard = useData<ShipShard>(`ships/${code.slice(-2)}.json`);
+const NotFound = ({ children }: { children: ComponentChildren }) => (
+  <section class="panel">
+    <h1>Ship not found</h1>
+    <p class="muted table-note">{children}</p>
+  </section>
+);
+
+function Details({ code, directory, open }: { code: string; directory: Directory | null; open: Open }) {
+  const shard = useData<ShipShard>(`ships/${code.slice(-2).padStart(2, "0")}.json`);
   const record = shard.data?.[code];
   const ship = useMemo(() => (validRecord(record) ? record : null), [record]);
+  const row: ShipIndexRow | undefined = ship ? [code, ship.name, ship.color, ship.lastSeen] : directory?.byCode.get(code);
   const items = useItems();
   const prices = useData<PriceData>("prices.json");
-  const values = useMemo(() => (items.data && prices.data ? fluxValues(items.data, prices.data) : null), [items.data, prices.data]);
+  const values = useMemo(
+    () => (items.data && prices.data ? fluxValues(items.data, prices.data) : null),
+    [items.data, prices.data],
+  );
   const [view, setView] = useState<View>(history.state?.activity ? "activity" : "items");
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = `${row[1].trim() || "Unnamed ship"} {${code}} | DSA Tool`;
+    document.title = `${row?.[1].trim() || "Ship"} {${code}} | DSA Tool`;
     return () => {
       document.title = previousTitle;
     };
-  }, [row]);
+  }, [row?.[1]]);
   const worth = ship && values ? total(ship.items, values) : null;
-  const unpriced = worth && ship && worth.unpriced > 0 && worth.unpriced === Object.keys(ship.items).length;
   const missing = shard.data !== null && !ship;
-  const failed = missing || shard.failed || items.failed || prices.failed;
+  const failed = shard.failed || items.failed || prices.failed;
+  if (missing) return <NotFound>No ship with the code {`{${code}}`} was active in the last 30 days.</NotFound>;
 
   return (
     <section class="panel ship-details">
       <div class="ship-overview">
         <div>
-          <h1>
-            <Identity row={row} />
-          </h1>
+          <h1>{row ? <Identity row={row} /> : <Bone height={30} width="240px" />}</h1>
           <code class="muted">{`{${code}}`}</code>
         </div>
         <dl>
           <div>
             <dt>Last active</dt>
-            <dd>{day(row[3])}</dd>
+            <dd>{row ? day(row[3]) : <Bone height={20} width="90px" />}</dd>
           </div>
           <div>
             <dt>Inventory value</dt>
             <dd>
               {worth ? (
-                unpriced ? (
-                  "No prices"
-                ) : (
-                  `${worth.unpriced ? "At least " : ""}${worth.flux === 0 ? "0" : flux(worth.flux)} flux`
-                )
+                `${worth.flux === 0 ? "0" : flux(worth.flux)} flux`
               ) : failed ? (
-                "Unavailable"
+                "Not loaded"
               ) : (
                 <Bone height={20} width="100px" />
               )}
@@ -255,7 +258,7 @@ function Details({ row, directory, open }: { row: ShipIndexRow; directory: Direc
           </div>
         </dl>
       </div>
-      {!(missing || shard.failed || items.failed) && (
+      {!(shard.failed || items.failed) && (
         <Segments
           label="Ship details"
           options={VIEWS}
@@ -267,9 +270,7 @@ function Details({ row, directory, open }: { row: ShipIndexRow; directory: Direc
         />
       )}
       <div class="ship-body" key={view}>
-        {missing ? (
-          <Failed what="This ship" retry={() => location.reload()} />
-        ) : shard.failed ? (
+        {shard.failed ? (
           <Failed what="This ship" retry={shard.retry} />
         ) : items.failed ? (
           <Failed what="Items" retry={items.retry} />
@@ -291,16 +292,30 @@ function Details({ row, directory, open }: { row: ShipIndexRow; directory: Direc
 }
 
 function Ships() {
-  const index = useData<ShipIndexRow[]>("ships/index.json");
-  const directory = useMemo(() => (validIndex(index.data) ? shipDirectory(index.data) : null), [index.data]);
-  const badIndex = index.data !== null && !directory;
-  const indexError = (badIndex || index.failed) && <Failed what="Ships" retry={badIndex ? () => location.reload() : index.retry} />;
   const [hex, setHex] = useParam("ship");
   const [search, setQuery] = useParam("q", true);
   const query = search ?? "";
   const [offset, setOffset] = useState(0);
-  const results = useMemo(() => directory?.find(query), [directory, query]);
-  const selected = directory?.byCode.get(shipCode(hex ?? "") ?? "");
+  // The list of every ship is large. Get it when someone is about to search, turn the page or open a ship.
+  const [everyone, wantEveryone] = useState(false);
+  const all = everyone || !!query.trim() || offset > 0 || !!hex;
+  const recent = useData<RecentShips>("ships/recent.json");
+  const packed = useData<PackedShips>(all ? "ships/index.json" : null);
+  const complete = useMemo(() => {
+    const rows = packed.data && unpackShips(packed.data);
+    return validIndex(rows) ? shipDirectory(rows) : null;
+  }, [packed.data]);
+  const partial = useMemo(() => (validIndex(recent.data?.rows) ? shipDirectory(recent.data.rows) : null), [recent.data]);
+  const directory = complete ?? partial;
+  const broken = packed.data !== null && !complete;
+  const source = all && !complete && (query.trim() || offset > 0) ? packed : recent;
+  const indexError = (broken || source.failed) && <Failed what="Ships" retry={broken ? () => location.reload() : source.retry} />;
+  const results = useMemo(
+    () => (complete ? complete.find(query) : query.trim() || offset > 0 ? undefined : partial?.find("")),
+    [complete, partial, query, offset],
+  );
+  const amount = complete ? results?.length : results && recent.data?.total;
+  const selected = shipCode(hex ?? "");
   const resultView = useRef<HTMLElement>(null);
   const returnButton = useRef<HTMLButtonElement>(null);
   const lastPick = useRef<{ code: string; scroll: number } | null>(null);
@@ -325,29 +340,26 @@ function Ships() {
   }
   return (
     <>
-      {(!hex || (!selected && !!directory)) && <Head title="Ship lookup">Ships active in the last 30 days.</Head>}
+      {!hex && <Head title="Ship lookup">Ships active in the last 30 days.</Head>}
       {hex ? (
         <>
           <button ref={returnButton} class="plain ship-return" onClick={() => setHex(null)}>
             <Icon svg={arrowLeft} />
             {query.trim() ? "Back to results" : "All ships"}
           </button>
-          {indexError ||
-            (!directory ? (
-              <div class="panel">
-                <BoneRows rows={9} />
-              </div>
-            ) : selected ? (
-              <Details key={selected[0]} row={selected} directory={directory} open={open} />
-            ) : (
-              <p class="panel muted">No ship with this code was active in the last 30 days.</p>
-            ))}
+          {selected ? (
+            <Details key={selected} code={selected} directory={directory} open={open} />
+          ) : (
+            <NotFound>A ship code has only the numbers 0 to 9 and the letters A to F.</NotFound>
+          )}
         </>
       ) : (
         <section class="panel ship-results" ref={resultView}>
           <form
             class="bar ship-controls"
             role="search"
+            onFocusIn={() => wantEveryone(true)}
+            onPointerEnter={() => wantEveryone(true)}
             onSubmit={(event) => {
               event.preventDefault();
               if (results?.[offset]) open(results[offset][0]);
@@ -364,8 +376,8 @@ function Ships() {
             <span role="status" class="muted">
               {!results && !indexError ? (
                 <Bone height={16} width="82px" />
-              ) : results?.length ? (
-                `${count(results.length)} ${results.length === 1 ? "ship" : "ships"}`
+              ) : amount ? (
+                `${count(amount)} ${amount === 1 ? "ship" : "ships"}`
               ) : (
                 ""
               )}
@@ -373,7 +385,7 @@ function Ships() {
           </form>
           {indexError ||
             (!results ? (
-              <BoneRows rows={RESULTS} />
+              <BoneRows rows={12} height={30} />
             ) : !results.length ? (
               <p role="status" class="ship-empty muted">
                 No ships found. Try a shorter name or paste the ship code.
@@ -400,10 +412,10 @@ function Ships() {
                     },
                   ]}
                 />
-                {results.length > RESULTS && (
+                {amount! > RESULTS && (
                   <nav class="ship-pages" aria-label="Ship results">
                     <span role="status">
-                      Page {count(offset / RESULTS + 1)} of {count(Math.ceil(results.length / RESULTS))}
+                      Page {count(offset / RESULTS + 1)} of {count(Math.ceil(amount! / RESULTS))}
                     </span>
                     <button
                       class="icon-button"
@@ -416,7 +428,7 @@ function Ships() {
                     <button
                       class="icon-button"
                       aria-label="Next page"
-                      disabled={offset + RESULTS >= results.length}
+                      disabled={offset + RESULTS >= amount!}
                       onClick={() => page(offset + RESULTS)}
                     >
                       <Icon svg={next} />

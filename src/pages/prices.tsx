@@ -6,9 +6,9 @@ import "./prices.css";
 import back from "lucide-static/icons/arrow-left.svg?raw";
 import { mount, BoneRows, Icon, ItemLabel, Ready, Search, Segments, Table } from "../ui/parts.tsx";
 import { LineChart, Spark } from "../ui/chart.tsx";
-import { useData, useItems, useParam } from "../ui/data.ts";
+import { useData, useItems, useOption, useParam } from "../ui/data.ts";
 import type { Item, Price, PriceData } from "../lib/types.ts";
-import { compact, count, day, flux, itemName, matches, percent } from "../lib/format.ts";
+import { compact, count, day, flux, itemName, matches } from "../lib/format.ts";
 import { FLUX, fluxValues } from "../lib/value.ts";
 import { canCraft, materials } from "../lib/blueprint.ts";
 
@@ -17,14 +17,16 @@ interface Row {
   flux?: number;
   trade?: Price;
 }
-const range = ({ low, high }: Price) => (flux(low) === flux(high) ? flux(low) : `${flux(low)} to ${flux(high)}`);
+const span = (from: string, to: string) => (from === to ? from : `${from} to ${to}`);
+const range = ({ low, high }: Price) => span(flux(low), flux(high));
+const each = (price: number) => compact(1 / price);
 /** Players quote cheap items as an amount for one flux. */
 const perFlux = (price: number) => (price > 0 && price < 0.95 ? `${compact(1 / price)} per flux` : null);
 const options = [
   ["all", "All"],
   ["traded", "Traded"],
   ["crafted", "Crafted"],
-  ["missing", "Unpriced"],
+  ["missing", "No price"],
 ] as const;
 
 function Converter({ price }: { price: number }) {
@@ -104,7 +106,7 @@ function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<numb
             <span>{trade ? "No previous trades" : "Material cost"}</span>
           </div>
         ) : (
-          <p class="muted">No reliable price from Freeport trades or material costs.</p>
+          <p class="muted">Not traded enough to have a price.</p>
         )}
         {canCraft(item) && (
           <div class="recipe">
@@ -133,7 +135,7 @@ function Detail({ row, data, byId }: { row: Row; data: PriceData; byId: Map<numb
           {trade && (
             <dl class="facts">
               <div>
-                <dt>Usual range</dt>
+                <dt>Most trades</dt>
                 <dd>{range(trade)} flux</dd>
               </div>
               <div>
@@ -161,6 +163,8 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
   const [mode, setMode] = useParam("filter", true);
   const show = options.find(([id]) => id === mode)?.[0] ?? "all";
   const [open, setOpen] = useParam("item");
+  const [unit, setUnit] = useOption("unit", ["flux", "items"] as const, "flux");
+  const buying = unit === "items";
   const action = useRef<HTMLButtonElement>(null);
   const previous = useRef<{ y: number; focus: HTMLElement | null } | null>(null);
   useLayoutEffect(() => {
@@ -175,7 +179,10 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
   const all = useMemo(() => {
     const values = fluxValues(items, data),
       trades = new Map(data.prices.map((p) => [p.id, p]));
-    return items.filter((i) => i.id !== FLUX).map((item) => ({ item, flux: values.get(item.id), trade: trades.get(item.id) }));
+    // The game keeps a few retired items in its catalog. Nobody can have one.
+    return items
+      .filter((i) => i.id !== FLUX && !/DEPRECATED/.test(i.name))
+      .map((item) => ({ item, flux: values.get(item.id), trade: trades.get(item.id) }));
   }, [items, data]);
   const rows = all.filter(
     (r) =>
@@ -204,26 +211,31 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
             <summary title="How prices are calculated">Freeport, last {data.windowDays} days</summary>
             <div class="stack">
               <p class="note">
-                Of {count(data.exchanges)} two-way exchanges in Freeport, {count(data.trades)} looked like trades. Recent sales
-                for flux carry the most weight. Barter uses the flux value of the other items.
+                Prices come from {count(data.trades)} trades between ships in Freeport. Recent sales for flux count the most.
+                Swaps use the flux value of the other items.
               </p>
               <p class="note">
-                The logs do not identify owners. Frequent one-way transfers between two ships reduce their weight. Ephemeral
-                exchanges are excluded. Material costs use crafting recipes.
+                Ships that keep sending items one way count for less, and Ephemeral trades do not count. Items that nobody trades
+                show the cost of their materials.
               </p>
-              {data.pastError.typical !== null && (
-                <p class="note">
-                  Median error was {percent(data.pastError.typical, 1)} across {data.pastError.cases} comparisons with sales over
-                  the next two weeks.
-                </p>
-              )}
             </div>
           </details>
         </div>
 
         <div class="bar spread">
           <Search value={query ?? ""} onInput={(q) => setQuery(q || null)} label="Find an item" />
-          <Segments label="Items to show" value={show} onChange={setMode} options={options} />
+          <div class="actions">
+            <Segments
+              label="Price as"
+              value={unit}
+              onChange={setUnit}
+              options={[
+                ["flux", "Flux per item"],
+                ["items", "Items per flux"],
+              ]}
+            />
+            <Segments label="Items to show" value={show} onChange={setMode} options={options} />
+          </div>
         </div>
         {rows.length ? (
           <Table<Row>
@@ -239,17 +251,31 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
               {
                 key: "trend",
                 label: "Price trend",
-                wide: true,
-                cell: (r) => (r.trade ? <Spark values={data.history.flux[r.item.id] ?? []} /> : null),
+                cell: (r) =>
+                  r.trade ? (
+                    <Spark
+                      values={data.history.flux[r.item.id] ?? []}
+                      days={data.history.days}
+                      format={(n) => (buying ? `${each(n)} per flux` : `${flux(n)} flux`)}
+                    />
+                  ) : null,
               },
-              { key: "range", label: "Usual range", wide: true, num: true, cell: (r) => (r.trade ? range(r.trade) : null) },
+              {
+                key: "range",
+                label: "Most trades",
+                wide: true,
+                num: true,
+                cell: (r) => (r.trade ? (buying ? span(each(r.trade.high), each(r.trade.low)) : range(r.trade)) : null),
+              },
               {
                 key: "flux",
-                label: "Flux",
+                label: buying ? "Per flux" : "Flux",
                 num: true,
                 cell: (r) =>
                   r.flux === undefined ? (
-                    <span class="muted">Unpriced</span>
+                    <span class="muted">No price</span>
+                  ) : buying ? (
+                    <b>{each(r.flux)}</b>
                   ) : (
                     <>
                       <b>{flux(r.flux)}</b>
@@ -262,13 +288,16 @@ function Market({ items, data, byId }: { items: Item[]; data: PriceData; byId: M
                 key: "based",
                 label: "Based on",
                 num: true,
+                wide: true,
                 cell: (r) =>
                   r.trade ? (
                     `${count(r.trade.trades)} trades`
                   ) : r.flux !== undefined ? (
                     "Materials"
                   ) : (
-                    <span class="muted">{data.thin.some((t) => t.id === r.item.id && t.traders > 0) ? "Limited" : "None"}</span>
+                    <span class="muted">
+                      {data.thin.some((t) => t.id === r.item.id && t.traders > 0) ? "Few trades" : "No trades"}
+                    </span>
                   ),
                 sort: (r) => r.trade?.trades ?? (r.flux === undefined ? null : 0),
               },

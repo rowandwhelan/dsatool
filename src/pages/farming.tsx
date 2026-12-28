@@ -1,6 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import chevrons from "lucide-static/icons/chevrons-up-down.svg?raw";
 import next from "lucide-static/icons/chevron-right.svg?raw";
+import close from "lucide-static/icons/x.svg?raw";
+import down from "lucide-static/icons/arrow-down.svg?raw";
 import { mount, Bone, BoneRows, Failed, Head, Icon, ItemLabel, Ready, Segments } from "../ui/parts.tsx";
 import { useData, useParam, type Loaded } from "../ui/data.ts";
 import type { DropTable, FarmData, Item } from "../lib/types.ts";
@@ -119,12 +121,13 @@ function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops:
   const [param, setParam] = useParam("item");
   const [group, setGroup] = useParam("by");
   const [sort, setSort] = useParam("rank", true);
-  const by = group === "zone" ? "zone" : "source";
+  const [zone, setZone] = useParam("zone");
+  const by = group === "zone" && !zone ? "zone" : "source";
   const item = items.find((i) => i.id === Number(param ?? FLUX));
   const available = new Set(data.rows.map((r) => r.item));
   const choices = items.filter((i) => available.has(i.id)).sort((a, b) => a.name.localeCompare(b.name));
   const rows = item
-    ? spots(data.rows, item.id, by).map((r) => {
+    ? spots(zone ? data.rows.filter((r) => r.zone === zone) : data.rows, item.id, by).map((r) => {
         const drop = drops.data && r.src ? yieldFor(drops.data, r.src, r.zone, item.name) : null;
         return {
           ...r,
@@ -151,21 +154,20 @@ function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops:
       <Segments
         label="Group by"
         value={by}
-        onChange={setGroup}
+        onChange={(next) => {
+          setZone(null);
+          setGroup(next);
+        }}
         options={[
           ["source", "Sources"],
           ["zone", "Zones"],
         ]}
       />
-      {rows.length > 0 && (
-        <label class="farm-order">
-          <span>Rank by</span>
-          <select aria-label="Rank by" value={metric} onChange={(e) => setSort(e.currentTarget.value)}>
-            <option value="daily">{labels.daily}</option>
-            <option value="picked">{labels.picked}</option>
-            {perBot && <option value="average">{labels.average}</option>}
-          </select>
-        </label>
+      {zone && (
+        <button class="button" onClick={() => setZone(null)} aria-label={`Show every zone, not only ${zone}`}>
+          {zone}
+          <Icon svg={close} />
+        </button>
       )}
     </div>
   );
@@ -195,20 +197,25 @@ function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops:
       </p>
       {by === "source" && drops.failed && <Failed what="Per-kill averages" retry={drops.retry} />}
       <div class={`farm-chart ${perBot ? "farm-per-bot" : ""}`}>
-        <div class="farm-row loot-head" aria-hidden="true">
+        <div class="farm-row loot-head">
           <span>{by === "source" ? "Source" : "Zone"}</span>
           {others.map((key) => (
-            <span key={key}>{titles[key]}</span>
+            <button key={key} onClick={() => setSort(key)} title={`Sort by ${labels[key].toLowerCase()}`}>
+              {titles[key]}
+            </button>
           ))}
-          <span>{titles[metric]}</span>
+          <span class="sorted">
+            <Icon svg={down} />
+            {titles[metric]}
+          </span>
         </div>
         <ol>
           {rows.map((r) => {
             const show = (key: keyof typeof labels) => {
               const n = r[key];
               if (key === "average" && waiting) return <Bone width="46px" height={16} />;
-              if (n === null)
-                return <span class="muted">{key === "average" && r.src?.startsWith("block - ") ? "N/A" : "Unknown"}</span>;
+              // Blocks and event bots have no drop table, so there is no number for one kill.
+              if (n === null) return null;
               return key === "picked" ? percent(n, 1) : compact(n);
             };
             const share = max > 0 ? (r[metric] ?? 0) / max : 0;
@@ -248,6 +255,11 @@ function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops:
                   <a class="farm-row" href={`/drops/?bot=${encodeURIComponent(r.bot)}`} title={`See ${r.bot} drop rates`}>
                     {body}
                   </a>
+                ) : by === "zone" ? (
+                  <button class="farm-row" onClick={() => setZone(r.zone)} title={`See what drops it in ${r.zone}`}>
+                    {body}
+                    <Icon svg={next} />
+                  </button>
                 ) : (
                   <div class="farm-row">{body}</div>
                 )}
@@ -258,8 +270,8 @@ function Ranking({ data, items, drops }: { data: FarmData; items: Item[]; drops:
       </div>
       {perBot && (
         <p class="note">
-          Per kill uses <a href="https://pub.drednot.io/prod/econ/bot_drops.txt">published odds</a> and current zone bonuses.
-          Unlisted drops have no estimate.
+          Per kill is the average from the <a href="https://pub.drednot.io/prod/econ/bot_drops.txt">official drop tables</a> with
+          the bonus of the zone.
         </p>
       )}
     </>

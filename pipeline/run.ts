@@ -5,12 +5,16 @@ import { dirname, join } from "node:path";
 import { PRICE_DAYS, dayState, newestDay, readMissingDays } from "./days.ts";
 import { parseDrops } from "./drops.ts";
 import type { DayActivity, Exchange } from "./exchanges.ts";
+import { iconSheet } from "./sheet.ts";
 import { countTwoWay, estimate, findTrades, pastError, tradeChance } from "./prices.ts";
 import { FIRST_DAY, MissingDump, STATE, addDays, dayFile, dayRange, daysBetween, icon, pool, readState, sharedFile, writeState } from "./source.ts";
-import type { Counts, EconomyRow, EconomySeries, FarmData, FarmRow, Item, Meta, PriceData, ShipIndexRow, ShipRecord, ShipShard, WeaponDay } from "../src/lib/types.ts";
+import { packShips } from "../src/lib/shipIndex.ts";
+import type { Counts, EconomyRow, EconomySeries, FarmData, FarmRow, Item, Meta, PriceData, RecentShips, ShipIndexRow, ShipRecord, ShipShard, WeaponDay } from "../src/lib/types.ts";
 
 const OUT = "static/data";
 const SHIP_DAYS = 30;
+/** Ships on the first page of the ship list. */
+const RECENT_SHIPS = 50;
 const HISTORY_STEP = 7;
 /** A price needs enough trades behind it, so history starts after this many days of logs. */
 const HISTORY_WARMUP = 45;
@@ -63,7 +67,7 @@ await rm(OUT, { recursive: true, force: true });
 const schema = await shared("item_schema.json");
 const dropText = await shared("bot_drops.txt");
 const raw = JSON.parse(schema) as RawItem[];
-const items: Item[] = raw.map((i) => ({ id: i.id, name: i.name, desc: i.desc, icon: i.image, rarity: i.rarity, stack: i.max_stack, recipe: i.fab_recipe }));
+const items: Item[] = raw.map((i, cell) => ({ id: i.id, name: i.name, desc: i.desc, icon: i.image, cell, rarity: i.rarity, stack: i.max_stack, recipe: i.fab_recipe }));
 const byId = new Map(items.map((i) => [i.id, i]));
 const validItem = (i: Item) => Number.isSafeInteger(i.id) && typeof i.name === "string" && i.name.length > 0
   && typeof i.icon === "string" && /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(i.icon)
@@ -92,6 +96,8 @@ await pool([...new Set(items.map((i) => i.icon))], 8, async (image) => {
   await mkdir(dirname(to), { recursive: true });
   await copyFile(kept, to);
 });
+const pictures = await Promise.all(items.map((i) => readFile(join(OUT, "icons", `${i.icon}.png`)).catch(() => null)));
+await writeFile(join(OUT, "icons.png"), iconSheet(pictures));
 log(`${items.length} items, ${drops.length} drop tables`);
 
 // Catch up after outages and retry gaps between previously saved days.
@@ -116,7 +122,9 @@ const average = (id: number, from: number, to: number) => {
   return span.length < (to - from) / 2 ? null : span.reduce((n, d) => n + (summaries[d]!.items_held[id] ?? 0), 0) / span.length;
 };
 const rows: EconomyRow[] = [];
-for (const { id } of items) {
+for (const { id, name } of items) {
+  // Retired items stay in the catalog, but nobody can have one.
+  if (name.includes("DEPRECATED")) continue;
   const series: EconomySeries = { held: days.map((d) => summaries[d]!.items_held[id] ?? 0), moved: days.map((d) => summaries[d]!.items_moved[id] ?? 0) };
   if (series.held.every((n) => n === 0) && series.moved.every((n) => n === 0)) continue;
   await write(`economy/${id}.json`, series);
@@ -150,6 +158,7 @@ const weapons: WeaponDay[] = days.filter((d) => summaries[d]!.weapon_stats).map(
   return { day: addDays(day, -1), shots };
 });
 await write("weapons.json", weapons);
+await write("weapons-30.json", weapons.slice(-30));
 log(`economy, farming and ${weapons.length} days of weapon stats`);
 
 // Prices
@@ -241,5 +250,8 @@ for (const [hex, record] of Object.entries(records)) {
   shards.get(key)![hex] = record;
 }
 for (const [key, shard] of shards) await write(`ships/${key}.json`, shard);
-await write("ships/index.json", Object.entries(records).map(([hex, s]) => [hex, s.name, s.color, s.lastSeen] satisfies ShipIndexRow));
+const directory = Object.entries(records).map(([hex, s]): ShipIndexRow => [hex, s.name, s.color, s.lastSeen]);
+await write("ships/index.json", packShips(directory));
+const recent = [...directory].sort((a, b) => b[3].localeCompare(a[3])).slice(0, RECENT_SHIPS);
+await write("ships/recent.json", { total: directory.length, rows: recent } satisfies RecentShips);
 log(`${Object.keys(records).length} active ships`);

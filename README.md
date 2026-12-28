@@ -21,6 +21,19 @@ Run `npm test` for the tests. Run `npm run build` to check the types and build t
 
 - `pipeline/` downloads the [official data dumps](https://drednot.io/c/coder-docs/t/economy-data-dumps) and writes small JSON files to `static/data`.
 - `src/pages/` has one file for each page. `src/lib/` has the game math, with no user interface code.
+- `vite.config.ts` puts the navigation, the styles and the first data in each page. `tools/prerender.mjs` then draws each page into its HTML, so the content shows before any script runs.
+- Item icons come from the game and share one picture, `static/data/icons.png`. The textures in `static/images/game` are the game art from [dsatools](https://github.com/Blueyescat/dsatools), which `dsabp-js-img` uses to draw blueprints.
+
+### Where the calculator gets its numbers
+
+| Value | Source |
+| --- | --- |
+| Standard, Slug and Sniper bounce damage, beta ammo rules, cannon rates, emergency warp | [Official changelog](https://drednot.io/changelog.html) |
+| Shields | [Official guide](https://drednot.io/c/guides/t/new-shield-system) and the changelog |
+| ScatterShot, Flak, Punch, Yank and base Sniper damage, top speed | Tested in the game for version 1 |
+| One fuel a minute for each thruster, four shots in a burst with three charges, one flux for ten RCD placements | Tested, and confirmed by players in the official Discord |
+
+A burst cannon has no damage per second, because the delay between bursts is not constant. Do not add a number here without a source of this kind.
 - `.github/workflows/site.yml` runs the pipeline every day and on each push to `main`, and then publishes the site. If the data cannot be read, the old site stays up.
 
 ### Prices

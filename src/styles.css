@@ -25,7 +25,7 @@
   --series-6: #58dddf;
   --display: "Inter Variable", system-ui, sans-serif;
   --gutter: clamp(24px, 4vw, 54px);
-  --page: calc(1120px + 2 * var(--gutter));
+  --page: calc(1240px + 2 * var(--gutter));
   accent-color: var(--accent);
 }
 * {
@@ -65,7 +65,6 @@ main,
 }
 main {
   flex: 1;
-  animation: appear 0.18s ease-out;
 }
 b,
 strong {
@@ -330,8 +329,6 @@ a.button:hover,
 .icon-button:active:enabled {
   background: var(--bg);
 }
-.mobile,
-#close-menu,
 .narrow {
   display: none;
 }
@@ -554,8 +551,8 @@ thead {
   background: var(--panel);
 }
 @media (max-width: 959px) {
-  body:not([data-page="home"]) thead {
-    top: 58px;
+  thead {
+    top: var(--strip);
   }
 }
 thead th {
@@ -630,6 +627,10 @@ td.num {
 .pick.on:not(:hover, :focus-within) td {
   background: var(--panel);
 }
+a.cover {
+  color: inherit;
+  text-decoration: none;
+}
 .cover {
   display: block;
   user-select: text;
@@ -646,14 +647,67 @@ td.num {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.item img,
-.noicon {
-  width: 32px;
-  height: 32px;
+.icon {
+  --size: 32px;
+  display: block;
   flex: none;
-  object-fit: contain;
+  width: var(--size);
+  height: var(--size);
   border-radius: 4px;
-  background: var(--tile);
+  background-color: var(--tile);
+  background-image: var(--icons);
+  background-size: 1600% 1600%;
+  /* Outside the sheet, until an icon says where it is. */
+  background-position: var(--at, 200% 200%);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.date {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.date input {
+  color: var(--text);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.chips button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: #c7d1cc;
+  font-size: 13px;
+}
+.chips button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.chips button[aria-pressed="true"] {
+  background: var(--active);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.row-link:hover {
+  color: var(--accent);
+}
+.row-link svg {
+  width: 14px;
+  height: 14px;
 }
 .meter {
   height: 5px;
@@ -681,14 +735,14 @@ td .swatch {
   display: grid;
   place-items: center;
 }
-td .swatch[style]::after {
+td .swatch.chosen::after {
   content: "";
   width: 12px;
   height: 12px;
   background: var(--bg);
   mask: url("lucide-static/icons/check.svg") center/contain no-repeat;
 }
-.swatch[style] {
+.swatch.chosen {
   border-color: transparent;
 }
 .facts > div {
@@ -721,36 +775,6 @@ td .swatch[style]::after {
 }
 .across dd {
   text-align: left;
-}
-.blueprint-value {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-}
-.blueprint-value .across div:first-child dd {
-  color: var(--accent);
-}
-[data-page="blueprint"] .two h2 {
-  margin-bottom: 12px;
-}
-[data-page="blueprint"] textarea {
-  padding: 16px;
-}
-@media (max-width: 540px) {
-  .blueprint-value {
-    padding: 14px;
-  }
-  .blueprint-value .across dd {
-    font-size: 16px;
-  }
-  .blueprint-value .across dt {
-    font-size: 12px;
-  }
-  [data-page="blueprint"] .button {
-    font-size: 13px;
-    padding-inline: 8px;
-  }
 }
 summary {
   list-style: none;
@@ -844,6 +868,12 @@ details[open] > :not(summary) {
   align-items: start;
   gap: 24px 28px;
   margin-top: 24px;
+}
+.links small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 .link-groups h2 {
   margin-top: 0;
@@ -1057,10 +1087,8 @@ th.num .plain {
   th:not([aria-sort]) .plain:hover {
     text-decoration: underline;
   }
-  .item img,
-  .noicon {
-    width: 26px;
-    height: 26px;
+  .icon {
+    --size: 26px;
   }
 }
 @media (max-width: 359px) {

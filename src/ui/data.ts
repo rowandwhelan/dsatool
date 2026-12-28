@@ -2,14 +2,28 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Item } from "../lib/types.ts";
 
 const cache = new Map<string, Promise<unknown>>();
+/** Files that have arrived. The build puts the first ones in the page, so they are here from the start. */
+const ready = new Map<string, unknown>();
+function peek<T>(path: string | null): T | null {
+  if (!path) return null;
+  if (!ready.has(path)) {
+    const element = document.querySelector(`script[data-file="${path}"]`);
+    if (!element) return null;
+    ready.set(path, JSON.parse(element.textContent!));
+  }
+  return ready.get(path) as T;
+}
 
 export function load<T>(path: string): Promise<T> {
+  const here = peek<T>(path);
+  if (here !== null) return Promise.resolve(here);
   let request = cache.get(path) as Promise<T> | undefined;
   if (!request) {
     request = fetch(`/data/${path}`).then((res) => {
       if (!res.ok) throw new Error(`${res.status}`);
       return res.json().then((data: T) => {
         if (data == null) throw new Error("Missing data");
+        ready.set(path, data);
         return data;
       });
     });
@@ -34,7 +48,7 @@ export function useData<T>(path: string | null): Loaded<T> {
   });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!path) return;
+    if (!path || peek(path) !== null) return;
     let current = true;
     load<T>(path).then(
       (data) => current && setState({ path, data, failed: false }),
@@ -43,7 +57,7 @@ export function useData<T>(path: string | null): Loaded<T> {
     return () => void (current = false);
   }, [path, attempt]);
   return {
-    data: state.path === path ? state.data : null,
+    data: (state.path === path ? state.data : null) ?? peek<T>(path),
     failed: state.failed && state.path === path,
     retry: () => {
       setState((s) => ({ ...s, failed: false }));

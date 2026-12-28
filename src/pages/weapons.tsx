@@ -157,7 +157,7 @@ function Stats({ all, range }: { all: WeaponDay[]; range: string }) {
           ]}
         />
         <p class="note table-note">
-          {day(days[0]!)} to {day(days.at(-1)!)}. Hit rate includes bots and ships. Hits on ships shows the ship share of all
+          {day(days[0]!)} to {day(days.at(-1)!)}. Hit rate counts hits on bots and ships. Hits on ships is the share of those
           hits.
         </p>
       </section>
@@ -165,12 +165,12 @@ function Stats({ all, range }: { all: WeaponDay[]; range: string }) {
   );
 }
 function Weapons() {
-  const data = useData<WeaponDay[]>("weapons.json");
   const [range, setRange] = useOption(
     "range",
     RANGES.map((v) => v[0]),
     "30",
   );
+  const data = useData<WeaponDay[]>(range === "7" || range === "30" ? "weapons-30.json" : "weapons.json");
   return (
     <>
       <Head

@@ -1,5 +1,5 @@
 import "../styles.css";
-import { render, type ComponentChildren } from "preact";
+import { hydrate, render, type ComponentChildren } from "preact";
 import { useId, useState, useRef } from "preact/hooks";
 import searchIcon from "lucide-static/icons/search.svg?raw";
 import clearIcon from "lucide-static/icons/x.svg?raw";
@@ -7,9 +7,21 @@ import sortIcon from "lucide-static/icons/arrow-up-down.svg?raw";
 import arrowIcon from "lucide-static/icons/arrow-down.svg?raw";
 import type { Item } from "../lib/types.ts";
 import { itemName } from "../lib/format.ts";
+import { iconPosition } from "../lib/icon.ts";
 import type { Loaded } from "./data.ts";
 
-export const mount = (page: ComponentChildren) => render(page, document.getElementById("app")!);
+declare global {
+  /** Set by tools/prerender.mjs, which draws pages during the build. */
+  var drawPage: ((page: ComponentChildren) => void) | undefined;
+}
+export function mount(page: ComponentChildren) {
+  if (globalThis.drawPage) return globalThis.drawPage(page);
+  const app = document.getElementById("app")!;
+  // The build drew the page without any choices in the address. With choices it looks different, so draw it again.
+  if (app.firstChild && !location.search) return hydrate(page, app);
+  app.textContent = "";
+  render(page, app);
+}
 
 export const Icon = ({ svg }: { svg: string }) => <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
 
@@ -31,6 +43,10 @@ export const Head = ({
   </div>
 );
 
+export const ItemIcon = ({ item }: { item: Item | undefined }) => (
+  <span class="icon" aria-hidden="true" style={item && { "--at": iconPosition(item.cell) }} />
+);
+
 export function ItemLabel({
   item,
   id,
@@ -43,21 +59,9 @@ export function ItemLabel({
   /** Shown instead of the item name. */
   label?: string;
 }) {
-  const [broken, setBroken] = useState<string>();
   return (
     <span class="item">
-      {item && broken !== item.icon ? (
-        <img
-          src={`/data/icons/${item.icon}.png`}
-          alt=""
-          width={32}
-          height={32}
-          loading="lazy"
-          onError={() => setBroken(item.icon)}
-        />
-      ) : (
-        <span class="noicon" />
-      )}
+      <ItemIcon item={item} />
       <span>
         {before && `${before} `}
         {label ?? (item ? itemName(item.name) : `Item ${id}`)}
@@ -184,6 +188,8 @@ export function Table<R>({
   pick,
   picked,
   disabled,
+  href,
+  onHover,
 }: {
   rows: R[];
   columns: Column<R>[];
@@ -191,6 +197,9 @@ export function Table<R>({
   start?: [key: string, direction: 1 | -1];
   /** Makes each full row a button. */
   pick?: (row: R) => void;
+  /** Makes each full row a link. */
+  href?: (row: R) => string;
+  onHover?: (row: R | null) => void;
   disabled?: (row: R) => boolean;
   picked?: (row: R) => boolean;
 }) {
@@ -233,26 +242,35 @@ export function Table<R>({
           {sorted.map((row) => {
             const on = picked?.(row) ?? false;
             const blocked = disabled?.(row) ?? false;
+            const link = href?.(row);
             return (
               <tr
                 key={id(row)}
-                class={`${pick && !blocked ? "pick" : ""} ${on ? "on" : ""}`}
+                onPointerEnter={onHover && (() => onHover(row))}
+                onPointerLeave={onHover && (() => onHover(null))}
+                class={`${(pick && !blocked) || link ? "pick" : ""} ${on ? "on" : ""}`}
                 onClick={
-                  pick && !blocked
+                  (pick && !blocked) || link
                     ? (event) => {
                         if (
                           (event.target as Element).closest("a,button,input,select,label,summary") ||
                           window.getSelection()?.toString()
                         )
                           return;
-                        pick(row);
+                        if (!link) pick!(row);
+                        else if (event.ctrlKey || event.metaKey || event.shiftKey) open(link);
+                        else location.href = link;
                       }
                     : undefined
                 }
               >
                 {columns.map((c, i) => (
                   <td key={c.key} class={`${c.num ? "num" : ""} ${c.wide ? "wide" : ""}`}>
-                    {pick && i === 0 ? (
+                    {link && i === 0 ? (
+                      <a class="plain cover" href={link}>
+                        {c.cell(row)}
+                      </a>
+                    ) : pick && i === 0 ? (
                       <button
                         disabled={blocked}
                         class="plain cover"
